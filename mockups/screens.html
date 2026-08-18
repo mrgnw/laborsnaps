@@ -14,7 +14,6 @@
 		--muted: #78716C;
 		--line: #E7E2DA;
 		--accent: #D9480F;
-		--fresh: #2F9E44;
 		--stale: #E8990C;
 		--shadow: 0 2px 4px rgba(28,25,23,0.04), 0 8px 24px rgba(28,25,23,0.08);
 		--display: 'Fraunces', Georgia, serif;
@@ -100,9 +99,7 @@
 		font-size: 10px; font-weight: 600; color: #fff;
 		border-radius: 999px; padding: 1px 6px;
 	}
-	.badge.fresh { background: var(--fresh); }
-	.badge.stale { background: var(--stale); }
-	.badge.old { background: var(--muted); }
+	.badge { background: var(--muted); }
 	.cell.add .pg {
 		display: flex; align-items: center; justify-content: center;
 		background-image: none; border-style: dashed; color: var(--accent);
@@ -180,7 +177,7 @@
 
 		<div class="shot">
 			<h2>2 · Notebook</h2>
-			<p class="note">Pages in order, thumbnail grid. Freshness badge per page: how old this snapshot is. Stale pages are the ones to re-snap next time you have the notebook.</p>
+			<p class="note">Pages in order, thumbnail grid. Badge shows when a page was last snapped — plain metadata, not a warning. A snapshot is current until you choose to re-snap.</p>
 			<div class="phone">
 				<div class="bar"><a class="back" href="#">‹ Notebooks</a><span class="title">A5 dot grid</span><span></span></div>
 				<div class="screen">
@@ -202,7 +199,7 @@
 
 		<div class="shot">
 			<h2>3 · Capture review</h2>
-			<p class="note">The killer flow: flip through the notebook shooting page after page, then confirm once. High-confidence matches are pre-assigned; uncertain ones are flagged for a tap.</p>
+			<p class="note">Shoot page after page, confirm once. All snaps from the session appear here — even across notebooks. Matches are pre-assigned; uncertain ones flagged for a tap.</p>
 			<div class="phone">
 				<div class="bar"><a class="back" href="#">✕</a><span class="title">3 snaps</span><span></span></div>
 				<div class="screen">
@@ -215,7 +212,7 @@
 					<div class="match">
 						<div class="pg"><i></i><i></i><i></i><i></i><i></i></div>
 						<span class="arrow">→</span>
-						<div class="what"><b>Update p.16</b><span class="conf">A5 dot grid · 94% match</span></div>
+						<div class="what"><b>Update p.7</b><span class="conf">Field Notes · pocket · 94% match</span></div>
 						<a class="change" href="#">change</a>
 					</div>
 					<div class="match uncertain">
@@ -224,7 +221,7 @@
 						<div class="what"><b>New page → p.35</b><span class="conf">no confident match · append</span></div>
 						<a class="change" href="#">change</a>
 					</div>
-					<div class="cta">Update A5 dot grid</div>
+					<div class="cta">Save 3 snaps · 2 notebooks</div>
 				</div>
 			</div>
 		</div>
