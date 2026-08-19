@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laborsnaps · poc</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<style>
+	:root {
+		--bg: #F7F6F3; --paper: #FFFDF8; --ink: #1C1917; --muted: #78716C;
+		--line: #E7E2DA; --accent: #D9480F; --warn: #E8990C; --ok: #2F9E44;
+		--shadow: 0 2px 4px rgba(28,25,23,0.04), 0 8px 24px rgba(28,25,23,0.08);
+		--display: 'Fraunces', Georgia, serif;
+	}
+	* { box-sizing: border-box; margin: 0; }
+	body { background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+	header {
+		display: flex; align-items: baseline; gap: 16px;
+		padding: 20px 28px; border-bottom: 1px solid var(--line);
+	}
+	header h1 { font-family: var(--display); font-size: 24px; letter-spacing: -0.02em; }
+	#status { color: var(--muted); font-size: 13px; margin-left: auto; }
+	main { max-width: 860px; margin: 0 auto; padding: 28px; }
+	button, .btn {
+		background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+		padding: 10px 18px; font: 600 14px system-ui; cursor: pointer;
+	}
+	button.quiet { background: none; color: var(--accent); padding: 4px 8px; }
+	input[type=text] {
+		border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px;
+		font: 14px system-ui; background: #fff;
+	}
+	a { color: var(--accent); text-decoration: none; cursor: pointer; }
+	.crumb { font-size: 13.5px; margin-bottom: 14px; display: block; }
+	h2 { font-family: var(--display); font-size: 26px; margin-bottom: 14px; }
+	.hint { color: var(--muted); font-size: 13.5px; }
+	.nb {
+		border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+		display: flex; gap: 14px; align-items: center; background: #fff;
+		box-shadow: var(--shadow); margin-bottom: 12px; cursor: pointer;
+	}
+	.nb .name { font-weight: 600; }
+	.nb .info { color: var(--muted); font-size: 12.5px; }
+	.nb .thumbs { margin-left: auto; display: flex; gap: 5px; }
+	.nb .thumbs img { width: 30px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+	.toolbar { display: flex; gap: 10px; align-items: center; margin: 18px 0; flex-wrap: wrap; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; }
+	.cell { cursor: pointer; position: relative; }
+	.cell img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+	.cell .n { font-size: 12px; color: var(--muted); text-align: center; }
+	.cell .ago {
+		position: absolute; top: 6px; right: 6px; background: rgba(28,25,23,0.55);
+		color: #fff; font-size: 10.5px; border-radius: 999px; padding: 1px 7px;
+	}
+	.drop {
+		border: 2px dashed var(--line); border-radius: 14px; padding: 34px;
+		text-align: center; color: var(--muted); margin: 18px 0; cursor: pointer;
+	}
+	.drop.over { border-color: var(--accent); color: var(--accent); }
+	.match {
+		display: flex; gap: 14px; align-items: center; background: #fff;
+		border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px;
+	}
+	.match img { width: 64px; height: 84px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+	.match .what { flex: 1; min-width: 0; }
+	.match select { max-width: 100%; font: 14px system-ui; padding: 6px; border-radius: 8px; border: 1px solid var(--line); }
+	.match .debug { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+	.tag { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; color: #fff; }
+	.tag.ok { background: var(--ok); } .tag.warn { background: var(--warn); } .tag.new { background: var(--muted); }
+	#overlay {
+		position: fixed; inset: 0; background: rgba(28,25,23,0.5); display: flex;
+		align-items: center; justify-content: center; padding: 24px;
+	}
+	#overlay .card {
+		background: var(--paper); border-radius: 16px; padding: 20px; max-width: 560px;
+		width: 100%; max-height: 92vh; overflow: auto; box-shadow: var(--shadow);
+	}
+	#overlay .card img.big { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+	.hist { display: flex; gap: 8px; margin-top: 12px; align-items: flex-end; }
+	.hist .v { text-align: center; font-size: 10.5px; color: var(--muted); }
+	.hist .v img { width: 52px; height: 68px; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); }
+	.hist .v.cur img { outline: 2px solid var(--accent); }
+	.row-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>laborsnaps</h1>
+	<span class="hint">proof of concept</span>
+	<span id="status">matcher: loading…</span>
+</header>
+<main id="app"></main>
+<div id="overlay" hidden></div>
+<input type="file" id="filepick" multiple accept="image/*" hidden>
+<script src="https://docs.opencv.org/4.x/opencv.js"></script>
+<script>
+'use strict';
+
+const MATCH = {
+	features: 800,
+	ratio: 0.75,
+	minGood: 10,
+	minInliers: 30,
+	uncertain: 12,
+	matchDim: 900,
+	storeDim: 1400,
+	maxBatch: 24,
+	maxPages: 500,
+};
+
+let db, cvOk = false;
+const state = { view: 'library', notebooks: [], pages: [], notebookId: null, proposals: [], newTarget: null };
+const featCache = new Map();
+const urlCache = new Map();
+
+// ---------- db ----------
+function reqP(req) {
+	return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+}
+function openDB() {
+	return new Promise((res, rej) => {
+		const r = indexedDB.open('laborsnaps-poc', 1);
+		r.onupgradeneeded = e => {
+			const d = e.target.result;
+			d.createObjectStore('notebooks', { keyPath: 'id', autoIncrement: true });
+			d.createObjectStore('pages', { keyPath: 'id', autoIncrement: true });
+		};
+		r.onsuccess = () => res(r.result);
+		r.onerror = () => rej(r.error);
+	});
+}
+const getAll = store => reqP(db.transaction(store).objectStore(store).getAll());
+const putRec = (store, val) => reqP(db.transaction(store, 'readwrite').objectStore(store).put(val));
+const delRec = (store, id) => reqP(db.transaction(store, 'readwrite').objectStore(store).delete(id));
+
+async function refresh() {
+	state.notebooks = await getAll('notebooks');
+	state.pages = await getAll('pages');
+}
+
+// ---------- images ----------
+async function bitmapFrom(blob) {
+	try { return await createImageBitmap(blob); }
+	catch {
+		return new Promise((res, rej) => {
+			const url = URL.createObjectURL(blob);
+			const img = new Image();
+			img.onload = () => { URL.revokeObjectURL(url); res(img); };
+			img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('cannot decode image')); };
+			img.src = url;
+		});
+	}
+}
+function drawScaled(src, maxDim) {
+	const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+	const s = Math.min(1, maxDim / Math.max(w, h));
+	const c = document.createElement('canvas');
+	c.width = Math.round(w * s); c.height = Math.round(h * s);
+	c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+	return c;
+}
+async function toStoredJpeg(blob) {
+	const bmp = await bitmapFrom(blob);
+	const c = drawScaled(bmp, MATCH.storeDim);
+	return new Promise(r => c.toBlob(b => r(b), 'image/jpeg', 0.72));
+}
+const snapBlob = s => new Blob([s.buf], { type: 'image/jpeg' }); // ArrayBuffer, not Blob: WebKit IDB rejects Blob records
+function thumbURL(page) {
+	const key = `${page.id}:${page.snaps.length}`;
+	if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(snapBlob(page.snaps[0])));
+	return urlCache.get(key);
+}
+
+// ---------- matching ----------
+function featuresFromCanvas(c) {
+	const src = cv.imread(c);
+	const gray = new cv.Mat();
+	cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+	src.delete();
+	const orb = new cv.ORB(MATCH.features);
+	const kp = new cv.KeyPointVector(), des = new cv.Mat(), none = new cv.Mat();
+	orb.detectAndCompute(gray, none, kp, des);
+	gray.delete(); none.delete(); orb.delete();
+	return { kp, des };
+}
+async function featuresFromBlob(blob) {
+	const bmp = await bitmapFrom(blob);
+	return featuresFromCanvas(drawScaled(bmp, MATCH.matchDim));
+}
+async function pageFeatures(page) {
+	const cached = featCache.get(page.id);
+	if (cached && cached.stamp === page.snaps.length) return cached.feats;
+	if (cached) { cached.feats.kp.delete(); cached.feats.des.delete(); }
+	const feats = await featuresFromBlob(snapBlob(page.snaps[0]));
+	featCache.set(page.id, { stamp: page.snaps.length, feats });
+	return feats;
+}
+function compare(fa, fb) {
+	if (fa.des.rows < 2 || fb.des.rows < 2) return { good: 0, inliers: 0 };
+	const bf = new cv.BFMatcher(cv.NORM_HAMMING);
+	const mm = new cv.DMatchVectorVector();
+	bf.knnMatch(fa.des, fb.des, mm, 2);
+	const good = [];
+	for (let i = 0; i < mm.size(); i++) {
+		const m = mm.get(i);
+		if (m.size() >= 2) {
+			const a = m.get(0), b = m.get(1);
+			if (a.distance < MATCH.ratio * b.distance) good.push(a);
+		}
+	}
+	let inliers = 0;
+	if (good.length >= MATCH.minGood) {
+		try {
+			const src = [], dst = [];
+			for (const g of good) {
+				const p1 = fa.kp.get(g.queryIdx).pt, p2 = fb.kp.get(g.trainIdx).pt;
+				src.push(p1.x, p1.y); dst.push(p2.x, p2.y);
+			}
+			const sm = cv.matFromArray(good.length, 1, cv.CV_32FC2, src);
+			const dm = cv.matFromArray(good.length, 1, cv.CV_32FC2, dst);
+			const mask = new cv.Mat();
+			const H = cv.findHomography(sm, dm, cv.RANSAC, 5, mask);
+			inliers = cv.countNonZero(mask);
+			sm.delete(); dm.delete(); mask.delete(); H.delete();
+		} catch (e) {
+			inliers = good.length; // ponytail: homography API failed, raw good-match count is a usable score
+		}
+	}
+	bf.delete(); mm.delete();
+	return { good: good.length, inliers };
+}
+
+// ---------- import flow ----------
+async function importFiles(files) {
+	if (!cvOk) { alert('Matcher still loading — try again in a few seconds.'); return; }
+	let list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpg|jpeg|png|webp)$/i.test(f.name));
+	if (!list.length) return;
+	if (list.length > MATCH.maxBatch) { alert(`Capped at ${MATCH.maxBatch} images per batch.`); list = list.slice(0, MATCH.maxBatch); }
+	if (!state.notebooks.length) {
+		await putRec('notebooks', { name: 'First notebook', at: Date.now() });
+		await refresh();
+	}
+	const pages = state.pages.slice(0, MATCH.maxPages);
+	const proposals = [];
+	for (let i = 0; i < list.length; i++) {
+		setStatus(`matching ${i + 1}/${list.length}…`);
+		try {
+			const blob = await toStoredJpeg(list[i]);
+			const feats = await featuresFromBlob(blob);
+			const candidates = [];
+			for (const p of pages) {
+				const s = compare(feats, await pageFeatures(p));
+				if (s.good > 0) candidates.push({ pageId: p.id, ...s });
+			}
+			candidates.sort((a, b) => b.inliers - a.inliers || b.good - a.good);
+			feats.kp.delete(); feats.des.delete();
+			const best = candidates[0], second = candidates[1];
+			// shared stationery (ruled lines, same pen) makes wrong pages score ~10-25;
+			// a true match dwarfs its runner-up, so require margin, not just absolute score
+			const margin = k => best && (!second || best.inliers >= k * second.inliers);
+			const prop = { name: list[i].name, blob, url: URL.createObjectURL(blob), candidates: candidates.slice(0, 3) };
+			if (best && best.inliers >= MATCH.minInliers && margin(3)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'ok' });
+			else if (best && best.inliers >= MATCH.uncertain && margin(2)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'warn' });
+			else Object.assign(prop, { mode: 'new', notebookId: state.notebookId ?? state.notebooks[0].id, flag: 'new' });
+			proposals.push(prop);
+		} catch (e) {
+			console.error(list[i].name, e);
+			alert(`Could not read ${list[i].name} (HEIC only decodes in Safari — use JPEG elsewhere).`);
+		}
+	}
+	setStatus('matcher: ready');
+	if (!proposals.length) return;
+	state.proposals = proposals;
+	state.newTarget = state.notebookId ?? state.notebooks[0].id;
+	state.view = 'review';
+	render();
+}
+
+async function confirmAll() {
+	const now = Date.now();
+	for (const p of state.proposals) {
+		const snap = { buf: await p.blob.arrayBuffer(), at: now };
+		if (p.mode === 'update') {
+			const page = state.pages.find(x => x.id === p.pageId);
+			page.snaps.unshift(snap);
+			await putRec('pages', page);
+		} else {
+			const nbId = p.notebookId ?? state.newTarget;
+			const seq = Math.max(0, ...state.pages.filter(x => x.notebookId === nbId).map(x => x.seq)) + 1;
+			const rec = { notebookId: nbId, seq, identifier: `p.${seq}`, snaps: [snap] };
+			rec.id = await putRec('pages', rec);
+			state.pages.push(rec);
+		}
+	}
+	await refresh();
+	state.proposals = [];
+	state.view = state.notebookId ? 'notebook' : 'library';
+	render();
+}
+
+// ---------- ui ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function setStatus(t) { $('#status').textContent = t; }
+function fmtAgo(ms) {
+	const m = Math.round((Date.now() - ms) / 60000);
+	if (m < 1) return 'now';
+	if (m < 60) return `${m}m`;
+	if (m < 1440) return `${Math.round(m / 60)}h`;
+	return `${Math.round(m / 1440)}d`;
+}
+const nbName = id => state.notebooks.find(n => n.id === id)?.name ?? '?';
+const pageLabel = p => `${nbName(p.notebookId)} · ${p.identifier}`;
+
+function render() {
+	const views = { library: renderLibrary, notebook: renderNotebook, review: renderReview };
+	$('#app').innerHTML = views[state.view]();
+}
+function renderLibrary() {
+	const cards = state.notebooks.map(nb => {
+		const pages = state.pages.filter(p => p.notebookId === nb.id).sort((a, b) => a.seq - b.seq);
+		const last = Math.max(0, ...pages.flatMap(p => p.snaps.map(s => s.at)));
+		const thumbs = pages.slice(-3).map(p => `<img src="${thumbURL(p)}">`).join('');
+		return `<div class="nb" onclick="ui.openNotebook(${nb.id})">
+			<div><div class="name">${esc(nb.name)}</div>
+			<div class="info">${pages.length} pages${last ? ` · synced ${fmtAgo(last)} ago` : ''}</div></div>
+			<div class="thumbs">${thumbs}</div>
+		</div>`;
+	}).join('') || '<p class="hint">No notebooks yet — add one, or just drop photos.</p>';
+	return `<h2>Notebooks</h2>${cards}
+		<div class="toolbar">
+			<input type="text" id="nbname" placeholder="New notebook name">
+			<button class="quiet" onclick="ui.addNotebook()">add</button>
+			<button onclick="ui.pick()">📷 Snap photos</button>
+		</div>
+		${dropZone()}`;
+}
+function renderNotebook() {
+	const nb = state.notebooks.find(n => n.id === state.notebookId);
+	const pages = state.pages.filter(p => p.notebookId === nb.id).sort((a, b) => a.seq - b.seq);
+	const cells = pages.map(p => `<div class="cell" onclick="ui.openPage(${p.id})">
+		<span class="ago">${fmtAgo(p.snaps[0].at)}</span>
+		<img src="${thumbURL(p)}"><div class="n">${esc(p.identifier)}</div>
+	</div>`).join('') || '<p class="hint">Empty — snap some pages.</p>';
+	return `<a class="crumb" onclick="ui.back()">‹ Notebooks</a>
+		<h2>${esc(nb.name)}</h2>
+		<div class="grid">${cells}</div>
+		<div class="toolbar"><button onclick="ui.pick()">📷 Snap photos</button></div>
+		${dropZone()}`;
+}
+function renderReview() {
+	const options = i => {
+		const p = state.proposals[i];
+		const upd = state.pages.map(x =>
+			`<option value="update:${x.id}" ${p.mode === 'update' && p.pageId === x.id ? 'selected' : ''}>Update ${esc(pageLabel(x))}</option>`).join('');
+		const nw = state.notebooks.map(n =>
+			`<option value="new:${n.id}" ${p.mode === 'new' && (p.notebookId ?? state.newTarget) === n.id ? 'selected' : ''}>New page → ${esc(n.name)}</option>`).join('');
+		return upd + nw;
+	};
+	const rows = state.proposals.map((p, i) => {
+		const tag = p.flag === 'ok' ? '<span class="tag ok">match</span>'
+			: p.flag === 'warn' ? '<span class="tag warn">unsure</span>' : '<span class="tag new">new</span>';
+		const dbg = p.candidates.map(c => {
+			const pg = state.pages.find(x => x.id === c.pageId);
+			return pg ? `${esc(pageLabel(pg))} ×${c.inliers}/${c.good}` : '';
+		}).filter(Boolean).join(' · ') || 'no candidates';
+		return `<div class="match">
+			<img src="${p.url}">
+			<div class="what">
+				<div class="row-top">${tag}<span class="hint">${esc(p.name)}</span></div>
+				<select onchange="ui.setTarget(${i}, this.value)">${options(i)}</select>
+				<div class="debug">scores (inliers/good): ${dbg}</div>
+			</div>
+		</div>`;
+	}).join('');
+	return `<a class="crumb" onclick="ui.back()">✕ discard</a>
+		<h2>${state.proposals.length} snap${state.proposals.length > 1 ? 's' : ''}</h2>
+		${rows}
+		<div class="toolbar"><button onclick="ui.confirm()">Save all</button></div>`;
+}
+function dropZone() {
+	return `<div class="drop" onclick="ui.pick()"
+		ondragover="event.preventDefault(); this.classList.add('over')"
+		ondragleave="this.classList.remove('over')"
+		ondrop="event.preventDefault(); this.classList.remove('over'); ui.drop(event)">
+		drop page photos here (or click) — matched anywhere, across all notebooks
+	</div>`;
+}
+function renderPageOverlay(pageId) {
+	const p = state.pages.find(x => x.id === pageId);
+	const hist = p.snaps.map((s, i) => {
+		const key = `snap:${p.id}:${p.snaps.length}:${i}`;
+		if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(snapBlob(s)));
+		return `<div class="v ${i === 0 ? 'cur' : ''}"><img src="${urlCache.get(key)}"><br>${i === 0 ? 'current' : fmtAgo(s.at) + ' ago'}</div>`;
+	}).join('');
+	$('#overlay').hidden = false;
+	$('#overlay').innerHTML = `<div class="card" onclick="event.stopPropagation()">
+		<div class="row-top">
+			<input type="text" value="${esc(p.identifier)}" onchange="ui.setIdentifier(${p.id}, this.value)">
+			<span class="hint">${esc(nbName(p.notebookId))} · snapped ${fmtAgo(p.snaps[0].at)} ago</span>
+			<button class="quiet" style="margin-left:auto" onclick="ui.deletePage(${p.id})">delete</button>
+			<button class="quiet" onclick="ui.closeOverlay()">✕</button>
+		</div>
+		<img class="big" src="${thumbURL(p)}">
+		<div class="hist">${hist}</div>
+	</div>`;
+	$('#overlay').onclick = ui.closeOverlay;
+}
+
+const ui = {
+	pick: () => $('#filepick').click(),
+	drop: e => importFiles(e.dataTransfer.files),
+	back: () => { state.proposals = []; state.view = state.view === 'notebook' || !state.notebookId ? 'library' : 'notebook'; if (state.view === 'library') state.notebookId = null; render(); },
+	openNotebook: id => { state.notebookId = id; state.view = 'notebook'; render(); },
+	openPage: id => renderPageOverlay(id),
+	closeOverlay: () => { $('#overlay').hidden = true; },
+	addNotebook: async () => {
+		const name = $('#nbname').value.trim();
+		if (!name) return;
+		await putRec('notebooks', { name, at: Date.now() });
+		await refresh(); render();
+	},
+	setTarget: (i, val) => {
+		const [mode, id] = val.split(':');
+		const p = state.proposals[i];
+		p.mode = mode;
+		if (mode === 'update') { p.pageId = +id; } else { p.notebookId = +id; }
+	},
+	setIdentifier: async (pageId, val) => {
+		const p = state.pages.find(x => x.id === pageId);
+		p.identifier = val.trim() || p.identifier;
+		await putRec('pages', p);
+		render();
+	},
+	deletePage: async pageId => {
+		if (!confirm('Delete this page and its history?')) return;
+		await delRec('pages', pageId);
+		featCache.delete(pageId);
+		await refresh(); ui.closeOverlay(); render();
+	},
+	confirm: confirmAll,
+};
+
+// ---------- self-test ----------
+function testCanvas(shift, variant) {
+	const c = document.createElement('canvas');
+	c.width = 400; c.height = 500;
+	const x = c.getContext('2d');
+	x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 500);
+	x.fillStyle = '#222'; x.font = '22px serif';
+	const lines = variant
+		? ['pack my box with', 'five dozen jugs', 'groceries: eggs', 'call the plumber']
+		: ['the quick brown', 'fox jumps over', 'the lazy dog', 'laborsnaps p.14'];
+	lines.forEach((t, i) => x.fillText(t, 30 + shift, 60 + i * 52 + shift));
+	x.strokeStyle = '#333'; x.lineWidth = 2;
+	x.beginPath(); x.moveTo(24 + shift, 320); x.lineTo(320 + shift, variant ? 400 : 350); x.stroke();
+	return c;
+}
+const ping = m => { if (location.search.includes('report')) fetch(`/mark-${m}`).catch(() => {}); };
+function selfTest() {
+	ping('selftest-start');
+	const a = featuresFromCanvas(testCanvas(0, false));
+	ping('feats-a-' + a.des.rows);
+	const b = featuresFromCanvas(testCanvas(7, false));
+	const c = featuresFromCanvas(testCanvas(0, true));
+	ping('feats-all');
+	const same = compare(a, b), diff = compare(a, c);
+	ping(`compared-same-${same.inliers}-${same.good}-diff-${diff.inliers}-${diff.good}`);
+	[a, b, c].forEach(f => { f.kp.delete(); f.des.delete(); });
+	const pass = same.inliers >= MATCH.minInliers && same.inliers >= 3 * diff.inliers;
+	console.log('selfTest', { same, diff, pass });
+	return pass;
+}
+
+// ---------- boot ----------
+async function waitCV() {
+	let hooked = false;
+	for (let i = 0; i < 600; i++) {
+		if (typeof cv !== 'undefined') {
+			if (cv.Mat) return true;
+			if (!hooked && typeof cv.then === 'function') {
+				hooked = true;
+				cv.then(m => { cv = m; }); // emscripten self-resolving thenable: awaiting it loops forever
+			}
+		}
+		await new Promise(r => setTimeout(r, 100));
+	}
+	return false;
+}
+(async () => {
+	db = await openDB();
+	await refresh();
+	render();
+	$('#filepick').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+	if (await waitCV()) {
+		cvOk = true;
+		ping('cv-ready');
+		const pass = selfTest();
+		setStatus(pass ? 'matcher: ready' : 'matcher: ready (self-test FAILED — check console)');
+		if (location.search.includes('report')) fetch(`/selftest-${pass ? 'pass' : 'fail'}`).catch(() => {});
+	} else {
+		setStatus('matcher: failed to load opencv.js — check network');
+	}
+})();
+</script>
+</body>
+</html>

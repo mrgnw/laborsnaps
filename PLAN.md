@@ -46,3 +46,21 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 ## Mockups
 
 `mockups/screens.html` — static, open in a browser.
+
+## PoC (`poc/index.html`)
+
+Single-file web app, no build. Serve the `poc/` dir (any static server, e.g. `python3 -m http.server 8642`) — needs http for camera-free image drop + IndexedDB; opencv.js loads from CDN.
+
+Proven end-to-end (`uv run analysis/e2e.py <server-access-log>` drives the real app in headless WebKit):
+
+- 3 new page photos → appended as pages 1-3
+- re-shot page 1 with an extra line, shifted framing → confident update of page 1 (188 RANSAC inliers vs 8 for runner-up)
+- genuinely new page on identical stationery → correctly "new" (best false score 25, killed by margin rule)
+- history: page 1 holds 2 snaps after update
+
+Matching: ORB (800 features, ~900px) → ratio-test → RANSAC homography inlier count. Decision needs absolute score AND margin over 2nd candidate (shared ruled lines make wrong pages score ~10-25). Thresholds in `MATCH` at top of file — tune with real photos; review rows show top-3 scores.
+
+Notes:
+- HEIC decodes only in Safari; use JPEG elsewhere.
+- Automation gotcha: opencv.js is an emscripten self-resolving thenable — `await cv` hangs forever; and its 10MB script kills Playwright/CDP observation, so e2e reports via fetch pings to the server log.
+- Skipped for now: spread split, identifier OCR (per-page identifier is editable text), camera capture, perspective crop.
