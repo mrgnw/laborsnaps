@@ -49,7 +49,7 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 
 ## PoC (`poc/index.html`)
 
-Single-file web app, no build. Serve the `poc/` dir (any static server, e.g. `python3 -m http.server 8642`) — needs http for camera-free image drop + IndexedDB; opencv.js loads from CDN.
+Single-file web app, no build. Serve the `poc/` dir (any static server, e.g. `uv run python -m http.server 8642`) — needs http for camera-free image drop + IndexedDB; opencv.js loads from CDN.
 
 Proven end-to-end (`uv run analysis/e2e.py <server-access-log>` drives the real app in headless WebKit):
 
