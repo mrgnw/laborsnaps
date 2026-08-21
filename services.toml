@@ -1,4 +1,4 @@
 [poc]
-run = "uv run python -m http.server 8642 --bind 0.0.0.0 --directory poc"
+run = "uv run server/main.py"
 ports = [8642]
 autostart = true

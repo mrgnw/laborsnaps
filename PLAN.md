@@ -47,9 +47,15 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 
 `mockups/screens.html` — static, open in a browser.
 
-## PoC (`poc/index.html`)
+## PoC — server-side recognition (decided 2026-08-21)
 
-Single-file web app, no build. Serve the `poc/` dir (any static server, e.g. `uv run python -m http.server 8642`) — needs http for camera-free image drop + IndexedDB; opencv.js loads from CDN.
+Until there's a native app, recognition runs on the server (mini2); the phone just uploads and can close immediately. Native app later does capture; processing still must not require the app to stay open — same inbox seam, so client-wasm / server / on-device Vision are interchangeable behind it.
+
+- `server/main.py` — FastAPI + SQLite + files (uv script). Upload → inbox row → worker thread matches (SIFT — better than the browser's AKAZE) → auto-apply or unsure tray. Kagaya service `laborsnaps` on **:8642** (tailnet: http://mini2.skate-in.ts.net:8642), `LSN_PORT`/`LSN_DATA` env for test instances. Data in `server/data/` (gitignored).
+- `poc/index.html` — same single-file UI, now a thin API client (no opencv.js, no IndexedDB; polls `/api/state` when visible).
+- e2e: `uv run analysis/e2e_server.py` — boots a temp server, runs real-photo suite (append/spread/re-shot-update/restore) + browser click-through.
+
+The earlier client-side matcher (AKAZE in opencv.js wasm) lives in git history (`322ed03`) if we want offline-in-browser back.
 
 Matching (calibrated on `samples/` — 29 real iPhone photos, two notebooks; see `analysis/`):
 

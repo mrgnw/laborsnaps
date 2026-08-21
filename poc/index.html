@@ -27,7 +27,7 @@
 		padding: 10px 18px; font: 600 14px system-ui; cursor: pointer;
 	}
 	button.quiet { background: none; color: var(--accent); padding: 4px 8px; }
-	input[type=text] {
+	input[type=text], select {
 		border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px;
 		font: 14px system-ui; background: #fff;
 	}
@@ -64,7 +64,7 @@
 	}
 	.match img { width: 64px; height: 84px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
 	.match .what { flex: 1; min-width: 0; }
-	.match select { max-width: 100%; font: 14px system-ui; padding: 6px; border-radius: 8px; border: 1px solid var(--line); }
+	.match select { max-width: 100%; padding: 6px; }
 	.match .debug { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
 	.tag { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; color: #fff; }
 	.tag.ok { background: var(--ok); } .tag.warn { background: var(--warn); } .tag.new { background: var(--muted); }
@@ -89,331 +89,54 @@
 <header>
 	<h1>laborsnaps</h1>
 	<span class="hint">proof of concept</span>
-	<span id="status">matcher: loading…</span>
+	<span id="status">…</span>
 </header>
 <main id="app"></main>
 <div id="overlay" hidden></div>
 <input type="file" id="filepick" multiple accept="image/*" hidden>
-<script src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script>
 'use strict';
 
-// calibrated on samples/ (analysis/validate.py): AKAZE true-match min 65, false max 30
-const MATCH = {
-	ratio: 0.7,
-	minGood: 10,
-	minInliers: 60,
-	uncertain: 22,
-	minHullArea: 120 * 120,
-	matchDim: 1600,
-	storeDim: 1600,
-	maxBatch: 40,
-	maxPages: 500,
-};
+const state = { view: 'library', notebooks: [], pages: [], inbox: [], notebookId: null, proposals: [] };
+let lastSig = '';
 
-let db, cvOk = false;
-const state = { view: 'library', notebooks: [], pages: [], inbox: [], notebookId: null, proposals: [], newTarget: null };
-const featCache = new Map();
-const urlCache = new Map();
+// ---------- api ----------
+const api = (path, opts) => fetch(path, opts).then(r => r.json());
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-// ---------- db ----------
-function reqP(req) {
-	return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+async function loadState(force) {
+	const s = await api('/api/state');
+	const sig = JSON.stringify(s);
+	if (!force && sig === lastSig) return;
+	lastSig = sig;
+	Object.assign(state, s);
+	updateStatus();
+	if (state.view !== 'review') render(); // don't clobber triage selections mid-edit
 }
-function openDB() {
-	return new Promise((res, rej) => {
-		const r = indexedDB.open('laborsnaps-poc', 2);
-		r.onupgradeneeded = e => {
-			const d = e.target.result;
-			if (!d.objectStoreNames.contains('notebooks')) {
-				d.createObjectStore('notebooks', { keyPath: 'id', autoIncrement: true });
-				d.createObjectStore('pages', { keyPath: 'id', autoIncrement: true });
-			}
-			if (!d.objectStoreNames.contains('inbox')) d.createObjectStore('inbox', { keyPath: 'id', autoIncrement: true });
-		};
-		r.onsuccess = () => res(r.result);
-		r.onerror = () => rej(r.error);
-	});
-}
-const getAll = store => reqP(db.transaction(store).objectStore(store).getAll());
-const putRec = (store, val) => reqP(db.transaction(store, 'readwrite').objectStore(store).put(val));
-const delRec = (store, id) => reqP(db.transaction(store, 'readwrite').objectStore(store).delete(id));
+setInterval(() => { if (!document.hidden) loadState().catch(() => {}); }, 2500);
 
-async function refresh() {
-	state.notebooks = await getAll('notebooks');
-	state.pages = await getAll('pages');
-	state.inbox = (await getAll('inbox')).map(x => ({ ...x, status: 'pending' })); // reprocessing is deterministic
-}
-
-// ---------- images ----------
-async function bitmapFrom(blob) {
-	try { return await createImageBitmap(blob); }
-	catch {
-		return new Promise((res, rej) => {
-			const url = URL.createObjectURL(blob);
-			const img = new Image();
-			img.onload = () => { URL.revokeObjectURL(url); res(img); };
-			img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('cannot decode image')); };
-			img.src = url;
-		});
-	}
-}
-function drawScaled(src, maxDim) {
-	const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
-	const s = Math.min(1, maxDim / Math.max(w, h));
-	const c = document.createElement('canvas');
-	c.width = Math.round(w * s); c.height = Math.round(h * s);
-	c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-	return c;
-}
-async function toStoredJpeg(blob) {
-	const bmp = await bitmapFrom(blob);
-	const c = drawScaled(bmp, MATCH.storeDim);
-	return new Promise(r => c.toBlob(b => r(b), 'image/jpeg', 0.72));
-}
-const snapBlob = s => new Blob([s.buf], { type: 'image/jpeg' }); // ArrayBuffer, not Blob: WebKit IDB rejects Blob records
-const pageStamp = page => `${page.snaps[0].at}:${page.snaps.length}`;
-function thumbURL(page) {
-	const key = `${page.id}:${pageStamp(page)}`;
-	if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(snapBlob(page.snaps[0])));
-	return urlCache.get(key);
-}
-
-// ---------- matching ----------
-function featuresFromCanvas(c) {
-	const src = cv.imread(c);
-	const gray = new cv.Mat();
-	cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-	src.delete();
-	// match ink, not paper: page outlines + table texture caused false homographies
-	const ink = new cv.Mat();
-	cv.adaptiveThreshold(gray, ink, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, 12);
-	const kernel = cv.Mat.ones(13, 13, cv.CV_8U);
-	cv.dilate(ink, ink, kernel, new cv.Point(-1, -1), 1, cv.BORDER_CONSTANT, cv.morphologyDefaultBorderValue());
-	kernel.delete();
-	const det = new cv.AKAZE();
-	const kp = new cv.KeyPointVector(), des = new cv.Mat();
-	det.detectAndCompute(gray, ink, kp, des);
-	gray.delete(); ink.delete(); det.delete();
-	return { kp, des };
-}
-function hullArea(pts) {
-	if (pts.length < 3) return 0;
-	const s = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-	const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-	const lower = [], upper = [];
-	for (const p of s) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), p) <= 0) lower.pop(); lower.push(p); }
-	for (const p of s.toReversed()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), p) <= 0) upper.pop(); upper.push(p); }
-	const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
-	let area = 0;
-	for (let i = 0; i < hull.length; i++) {
-		const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
-		area += x1 * y2 - x2 * y1;
-	}
-	return Math.abs(area) / 2;
-}
-async function featuresFromBlob(blob) {
-	const bmp = await bitmapFrom(blob);
-	return featuresFromCanvas(drawScaled(bmp, MATCH.matchDim));
-}
-async function pageFeatures(page) {
-	const cached = featCache.get(page.id);
-	if (cached && cached.stamp === pageStamp(page)) return cached.feats;
-	if (cached) { cached.feats.kp.delete(); cached.feats.des.delete(); }
-	const feats = await featuresFromBlob(snapBlob(page.snaps[0]));
-	featCache.set(page.id, { stamp: pageStamp(page), feats });
-	return feats;
-}
-function compare(fa, fb) {
-	if (fa.des.rows < 2 || fb.des.rows < 2) return { good: 0, inliers: 0 };
-	const bf = new cv.BFMatcher(cv.NORM_HAMMING);
-	const mm = new cv.DMatchVectorVector();
-	bf.knnMatch(fa.des, fb.des, mm, 2);
-	const good = [];
-	for (let i = 0; i < mm.size(); i++) {
-		const m = mm.get(i);
-		if (m.size() >= 2) {
-			const a = m.get(0), b = m.get(1);
-			if (a.distance < MATCH.ratio * b.distance) good.push(a);
-		}
-	}
-	let inliers = 0;
-	if (good.length >= MATCH.minGood) {
-		try {
-			const src = [], dst = [];
-			for (const g of good) {
-				const p1 = fa.kp.get(g.queryIdx).pt, p2 = fb.kp.get(g.trainIdx).pt;
-				src.push(p1.x, p1.y); dst.push(p2.x, p2.y);
-			}
-			const sm = cv.matFromArray(good.length, 1, cv.CV_32FC2, src);
-			const dm = cv.matFromArray(good.length, 1, cv.CV_32FC2, dst);
-			const mask = new cv.Mat();
-			const H = cv.findHomography(sm, dm, cv.RANSAC, 5, mask);
-			// degenerate homographies fake huge inlier counts: sanity-check shape + inlier spread
-			if (!H.empty()) {
-				const h = H.data64F;
-				const det = h[0] * h[4] - h[1] * h[3];
-				if (det > 0.04 && det < 25 && Math.abs(h[6]) <= 0.002 && Math.abs(h[7]) <= 0.002) {
-					const sIn = [], dIn = [];
-					for (let i = 0; i < good.length; i++) if (mask.data[i]) {
-						sIn.push([src[2 * i], src[2 * i + 1]]);
-						dIn.push([dst[2 * i], dst[2 * i + 1]]);
-					}
-					if (hullArea(sIn) >= MATCH.minHullArea && hullArea(dIn) >= MATCH.minHullArea) inliers = sIn.length;
-				}
-			}
-			sm.delete(); dm.delete(); mask.delete(); H.delete();
-		} catch (e) {
-			inliers = 0;
-		}
-	}
-	bf.delete(); mm.delete();
-	return { good: good.length, inliers };
-}
-
-// ---------- import flow ----------
-async function analyzeBlob(blob, name, extra) {
-	const feats = await featuresFromBlob(blob);
-	const candidates = [];
-	for (const p of state.pages.slice(0, MATCH.maxPages)) {
-		const s = compare(feats, await pageFeatures(p));
-		if (s.good > 0) candidates.push({ pageId: p.id, ...s });
-	}
-	candidates.sort((a, b) => b.inliers - a.inliers || b.good - a.good);
-	feats.kp.delete(); feats.des.delete();
-	const best = candidates[0], second = candidates[1];
-	// a true match dwarfs its runner-up (calibrated ~10x); shared stationery + bleed-through
-	// give wrong pages up to ~30, so require margin, not just absolute score
-	const margin = k => best && (!second || best.inliers >= k * second.inliers);
-	const prop = { name, blob, url: URL.createObjectURL(blob), candidates: candidates.slice(0, 3), part: null, ...extra };
-	if (best && best.inliers >= MATCH.minInliers && margin(3)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'ok' });
-	else if (best && best.inliers >= MATCH.uncertain && margin(2)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'warn' });
-	else Object.assign(prop, { mode: 'new', notebookId: state.notebookId ?? state.notebooks[0].id, flag: 'new' });
-	return prop;
-}
-
-// capture is fire-and-forget: photos land in the inbox instantly, matching runs in
-// the background, confident results auto-apply (history makes mistakes recoverable),
-// only unsure ones wait for a human
 async function importFiles(files) {
-	let list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpg|jpeg|png|webp)$/i.test(f.name));
+	const list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpg|jpeg|png|webp)$/i.test(f.name));
 	if (!list.length) return;
-	if (list.length > MATCH.maxBatch) { alert(`Capped at ${MATCH.maxBatch} images per batch.`); list = list.slice(0, MATCH.maxBatch); }
-	if (!state.notebooks.length) {
-		await putRec('notebooks', { name: 'First notebook', at: Date.now() });
-		await refresh();
-	}
-	const mode = localStorage.getItem('captureMode') || 'single';
-	for (const f of list) {
-		try {
-			const blob = await toStoredJpeg(f);
-			const rec = { name: f.name, buf: await blob.arrayBuffer(), at: Date.now(), mode, status: 'pending' };
-			rec.id = await putRec('inbox', rec);
-			state.inbox.push(rec);
-		} catch (e) {
-			console.error(f.name, e);
-			alert(`Could not read ${f.name} (HEIC only decodes in Safari — use JPEG elsewhere).`);
-		}
-	}
-	render();
-	processInbox();
+	const fd = new FormData();
+	list.forEach(f => fd.append('files', f));
+	fd.append('mode', localStorage.getItem('captureMode') || 'single');
+	if (state.notebookId) fd.append('notebook_id', state.notebookId);
+	setStatus(`uploading ${list.length}…`);
+	await fetch('/api/snaps', { method: 'POST', body: fd });
+	await loadState(true);
 }
 
-async function splitBlob(blob, name) {
-	const bmp = await bitmapFrom(blob);
-	const w = bmp.width, h = bmp.height, portrait = h >= w;
-	const rects = portrait
-		? [[0, 0, w, h / 2, 'top'], [0, h / 2, w, h / 2, 'bottom']]
-		: [[0, 0, w / 2, h, 'left'], [w / 2, 0, w / 2, h, 'right']];
-	const parts = [];
-	for (const [x, y, cw, ch, label] of rects) {
-		const c = document.createElement('canvas');
-		c.width = cw; c.height = ch;
-		c.getContext('2d').drawImage(bmp, x, y, cw, ch, 0, 0, cw, ch);
-		parts.push({ blob: await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8)), label });
-	}
-	return parts.map((p, k) => ({ blob: p.blob, name: `${name} · ${p.label}`, part: k, partLabel: p.label }));
-}
-
-async function applyProposal(p) {
-	const snap = { buf: await p.blob.arrayBuffer(), at: Date.now() };
-	if (p.mode === 'update') {
-		const page = state.pages.find(x => x.id === p.pageId);
-		page.snaps.unshift(snap);
-		await putRec('pages', page);
-	} else {
-		const nbId = p.notebookId ?? state.newTarget ?? state.notebooks[0].id;
-		const seq = Math.max(0, ...state.pages.filter(x => x.notebookId === nbId).map(x => x.seq)) + 1;
-		const rec = { notebookId: nbId, seq, identifier: `p.${seq}`, snaps: [snap] };
-		rec.id = await putRec('pages', rec);
-		state.pages.push(rec);
-	}
-}
-
-let processing = false;
-async function processInbox() {
-	if (processing) return;
-	processing = true;
-	for (let waited = 0; !cvOk && waited < 600; waited++) await new Promise(r => setTimeout(r, 100));
-	while (cvOk) {
-		const item = state.inbox.find(x => x.status === 'pending');
-		if (!item) break;
-		const remaining = state.inbox.filter(x => x.status === 'pending').length;
-		setStatus(`matching ${remaining} in background…`);
-		try {
-			const blob = snapBlob(item);
-			const units = item.mode === 'spread'
-				? await splitBlob(blob, item.name)
-				: [{ blob, name: item.name, part: null }];
-			const props = [];
-			for (const u of units) props.push(await analyzeBlob(u.blob, u.name, { srcName: item.name, srcBlob: blob, part: u.part ?? null, partLabel: u.partLabel, inboxId: item.id }));
-			if (props.some(p => p.flag === 'warn')) {
-				item.status = 'unsure';
-				item.props = props;
-			} else {
-				for (const p of props) await applyProposal(p);
-				await delRec('inbox', item.id);
-				state.inbox = state.inbox.filter(x => x !== item);
-			}
-		} catch (e) {
-			console.error('inbox item failed', item.name, e);
-			item.status = 'unsure';
-			item.props = [];
-		}
-		render();
-	}
-	setStatus(cvOk ? 'matcher: ready' : 'matcher: failed to load opencv.js — check network');
-	processing = false;
-}
-
-async function confirmAll() {
-	for (const p of state.proposals) await applyProposal(p);
-	for (const id of new Set(state.proposals.map(p => p.inboxId).filter(Boolean))) await delRec('inbox', id);
-	state.inbox = state.inbox.filter(x => !state.proposals.some(p => p.inboxId === x.id));
-	state.proposals = [];
-	state.view = state.notebookId ? 'notebook' : 'library';
-	render();
-}
-
-async function splitUnit(i) {
-	const p = state.proposals[i];
-	const units = await splitBlob(p.srcBlob, p.srcName);
-	const props = [];
-	for (const u of units) {
-		setStatus(`matching ${u.partLabel} half…`);
-		props.push(await analyzeBlob(u.blob, u.name, { srcName: p.srcName, srcBlob: p.srcBlob, part: u.part, partLabel: u.partLabel, inboxId: p.inboxId }));
-	}
-	setStatus('matcher: ready');
-	state.proposals.splice(i, 1, ...props);
-	render();
-}
-
-// ---------- ui ----------
+// ---------- ui helpers ----------
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function setStatus(t) { $('#status').textContent = t; }
-function fmtAgo(ms) {
-	const m = Math.round((Date.now() - ms) / 60000);
+function updateStatus() {
+	const pending = state.inbox.filter(x => x.status === 'pending').length;
+	setStatus(pending ? `matching ${pending} on server…` : 'synced');
+}
+function fmtAgo(sec) {
+	const m = Math.round((Date.now() / 1000 - sec) / 60);
 	if (m < 1) return 'now';
 	if (m < 60) return `${m}m`;
 	if (m < 1440) return `${Math.round(m / 60)}h`;
@@ -421,16 +144,28 @@ function fmtAgo(ms) {
 }
 const nbName = id => state.notebooks.find(n => n.id === id)?.name ?? '?';
 const pageLabel = p => `${nbName(p.notebookId)} · ${p.identifier}`;
+const img = file => `/img/${encodeURIComponent(file)}`;
 
+// ---------- views ----------
 function render() {
 	const views = { library: renderLibrary, notebook: renderNotebook, review: renderReview };
 	$('#app').innerHTML = views[state.view]();
 }
+function snapToolbar() {
+	const mode = localStorage.getItem('captureMode') || 'single';
+	const unsure = state.inbox.filter(x => x.status === 'unsure').length;
+	return `<select onchange="ui.setMode(this.value)">
+			<option value="single" ${mode === 'single' ? 'selected' : ''}>single pages</option>
+			<option value="spread" ${mode === 'spread' ? 'selected' : ''}>two-up spreads</option>
+		</select>
+		<button onclick="ui.pick()">📷 Snap photos</button>
+		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
+}
 function renderLibrary() {
 	const cards = state.notebooks.map(nb => {
-		const pages = state.pages.filter(p => p.notebookId === nb.id).sort((a, b) => a.seq - b.seq);
+		const pages = state.pages.filter(p => p.notebookId === nb.id);
 		const last = Math.max(0, ...pages.flatMap(p => p.snaps.map(s => s.at)));
-		const thumbs = pages.slice(-3).map(p => `<img src="${thumbURL(p)}">`).join('');
+		const thumbs = pages.slice(-3).map(p => `<img src="${img(p.snaps[0].file)}">`).join('');
 		return `<div class="nb" onclick="ui.openNotebook(${nb.id})">
 			<div><div class="name">${esc(nb.name)}</div>
 			<div class="info">${pages.length} pages${last ? ` · synced ${fmtAgo(last)} ago` : ''}</div></div>
@@ -445,22 +180,12 @@ function renderLibrary() {
 		</div>
 		${dropZone()}`;
 }
-function snapToolbar() {
-	const mode = localStorage.getItem('captureMode') || 'single';
-	const unsure = state.inbox.filter(x => x.status === 'unsure').length;
-	return `<select onchange="ui.setMode(this.value)">
-			<option value="single" ${mode === 'single' ? 'selected' : ''}>single pages</option>
-			<option value="spread" ${mode === 'spread' ? 'selected' : ''}>two-up spreads</option>
-		</select>
-		<button onclick="ui.pick()">📷 Snap photos</button>
-		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
-}
 function renderNotebook() {
 	const nb = state.notebooks.find(n => n.id === state.notebookId);
-	const pages = state.pages.filter(p => p.notebookId === nb.id).sort((a, b) => a.seq - b.seq);
+	const pages = state.pages.filter(p => p.notebookId === nb.id);
 	const cells = pages.map(p => `<div class="cell" onclick="ui.openPage(${p.id})">
 		<span class="ago">${fmtAgo(p.snaps[0].at)}</span>
-		<img src="${thumbURL(p)}"><div class="n">${esc(p.identifier)}</div>
+		<img src="${img(p.snaps[0].file)}"><div class="n">${esc(p.identifier)}</div>
 	</div>`).join('') || '<p class="hint">Empty — snap some pages.</p>';
 	return `<a class="crumb" onclick="ui.back()">‹ Notebooks</a>
 		<h2>${esc(nb.name)}</h2>
@@ -469,39 +194,36 @@ function renderNotebook() {
 		${dropZone()}`;
 }
 function renderReview() {
-	const options = i => {
-		const p = state.proposals[i];
+	const options = p => {
 		const upd = state.pages.map(x =>
 			`<option value="update:${x.id}" ${p.mode === 'update' && p.pageId === x.id ? 'selected' : ''}>Update ${esc(pageLabel(x))}</option>`).join('');
 		const nw = state.notebooks.map(n =>
-			`<option value="new:${n.id}" ${p.mode === 'new' && (p.notebookId ?? state.newTarget) === n.id ? 'selected' : ''}>New page → ${esc(n.name)}</option>`).join('');
+			`<option value="new:${n.id}" ${p.mode === 'new' && p.notebookId === n.id ? 'selected' : ''}>New page → ${esc(n.name)}</option>`).join('');
 		return upd + nw;
 	};
 	const rows = state.proposals.map((p, i) => {
 		const tag = p.flag === 'ok' ? '<span class="tag ok">match</span>'
 			: p.flag === 'warn' ? '<span class="tag warn">unsure</span>' : '<span class="tag new">new</span>';
-		const dbg = p.candidates.map(c => {
+		const dbg = (p.candidates ?? []).map(c => {
 			const pg = state.pages.find(x => x.id === c.pageId);
 			return pg ? `${esc(pageLabel(pg))} ×${c.inliers}/${c.good}` : '';
 		}).filter(Boolean).join(' · ') || 'no candidates';
-		const action = p.part === null
-			? `<a onclick="ui.split(${i})">split spread</a>`
-			: p.part === 0 ? `<a onclick="ui.unsplit(${i})">merge halves</a>` : '';
+		const action = p.partLabel
+			? (i === 0 || state.proposals[i - 1].inboxId !== p.inboxId ? `<a onclick="ui.setSplit(${p.inboxId}, 'single')">merge halves</a>` : '')
+			: `<a onclick="ui.setSplit(${p.inboxId}, 'spread')">split spread</a>`;
 		return `<div class="match">
-			<img src="${p.url}">
+			<img src="${img(p.file)}">
 			<div class="what">
 				<div class="row-top">${tag}<span class="hint">${esc(p.name)}</span></div>
-				<select onchange="ui.setTarget(${i}, this.value)">${options(i)}</select>
+				<select onchange="ui.setTarget(${i}, this.value)">${options(p)}</select>
 				<div class="debug">scores (inliers/good): ${dbg} ${action ? '· ' + action : ''}</div>
 			</div>
 		</div>`;
-	}).join('');
-	const anySingles = state.proposals.some(p => p.part === null);
+	}).join('') || '<p class="hint">Nothing to sort.</p>';
 	return `<a class="crumb" onclick="ui.back()">‹ later</a>
 		<h2>needs sorting</h2>
-		${anySingles ? '<p class="hint" style="margin-bottom:12px"><a onclick="ui.splitAll()">treat all as two-page spreads</a></p>' : ''}
 		${rows}
-		<div class="toolbar"><button onclick="ui.confirm()">Save all</button></div>`;
+		${state.proposals.length ? '<div class="toolbar"><button onclick="ui.confirm()">Save all</button></div>' : ''}`;
 }
 function dropZone() {
 	return `<div class="drop" onclick="ui.pick()"
@@ -514,10 +236,8 @@ function dropZone() {
 function renderPageOverlay(pageId) {
 	const p = state.pages.find(x => x.id === pageId);
 	const hist = p.snaps.map((s, i) => {
-		const key = `snap:${p.id}:${s.at}`;
-		if (!urlCache.has(key)) urlCache.set(key, URL.createObjectURL(snapBlob(s)));
-		const label = i === 0 ? 'current' : `${fmtAgo(s.at)} ago<br><a onclick="ui.restore(${p.id}, ${i})">restore</a>`;
-		return `<div class="v ${i === 0 ? 'cur' : ''}"><img src="${urlCache.get(key)}"><br>${label}</div>`;
+		const label = i === 0 ? 'current' : `${fmtAgo(s.at)} ago<br><a onclick="ui.restore(${p.id}, ${s.at})">restore</a>`;
+		return `<div class="v ${i === 0 ? 'cur' : ''}"><img src="${img(s.file)}"><br>${label}</div>`;
 	}).join('');
 	$('#overlay').hidden = false;
 	$('#overlay').innerHTML = `<div class="card" onclick="event.stopPropagation()">
@@ -527,7 +247,7 @@ function renderPageOverlay(pageId) {
 			<button class="quiet" style="margin-left:auto" onclick="ui.deletePage(${p.id})">delete</button>
 			<button class="quiet" onclick="ui.closeOverlay()">✕</button>
 		</div>
-		<img class="big" src="${thumbURL(p)}">
+		<img class="big" src="${img(p.snaps[0].file)}">
 		<div class="hist">${hist}</div>
 	</div>`;
 	$('#overlay').onclick = ui.closeOverlay;
@@ -536,127 +256,66 @@ function renderPageOverlay(pageId) {
 const ui = {
 	pick: () => $('#filepick').click(),
 	drop: e => importFiles(e.dataTransfer.files),
-	back: () => { state.proposals = []; state.view = state.view === 'notebook' || !state.notebookId ? 'library' : 'notebook'; if (state.view === 'library') state.notebookId = null; render(); },
+	back: () => { state.proposals = []; state.view = state.notebookId && state.view !== 'notebook' ? 'notebook' : 'library'; if (state.view === 'library') state.notebookId = null; render(); },
 	openNotebook: id => { state.notebookId = id; state.view = 'notebook'; render(); },
 	openPage: id => renderPageOverlay(id),
 	closeOverlay: () => { $('#overlay').hidden = true; },
+	setMode: v => localStorage.setItem('captureMode', v),
 	addNotebook: async () => {
 		const name = $('#nbname').value.trim();
 		if (!name) return;
-		await putRec('notebooks', { name, at: Date.now() });
-		await refresh(); render();
+		await post('/api/notebooks', { name });
+		await loadState(true);
 	},
-	setMode: v => { localStorage.setItem('captureMode', v); },
 	openReview: () => {
-		state.proposals = state.inbox.filter(x => x.status === 'unsure').flatMap(x => x.props ?? []);
-		state.newTarget = state.notebookId ?? state.notebooks[0]?.id;
+		state.proposals = state.inbox.filter(x => x.status === 'unsure')
+			.flatMap(x => (x.props ?? []).map(u => ({ ...u, inboxId: x.id })));
 		state.view = 'review';
 		render();
 	},
-	restore: async (pageId, idx) => {
-		const p = state.pages.find(x => x.id === pageId);
-		p.snaps.unshift({ ...p.snaps.splice(idx, 1)[0], at: Date.now() });
-		await putRec('pages', p);
-		renderPageOverlay(pageId);
-		render();
-	},
-	split: i => splitUnit(i),
-	splitAll: async () => {
-		for (let i = state.proposals.length - 1; i >= 0; i--)
-			if (state.proposals[i].part === null) await splitUnit(i);
-	},
-	unsplit: async i => {
-		const p = state.proposals[i];
-		const partner = state.proposals.findIndex(x => x !== p && x.srcName === p.srcName && x.part !== null);
-		setStatus('matching…');
-		const single = await analyzeBlob(p.srcBlob, p.srcName, { srcName: p.srcName, srcBlob: p.srcBlob, part: null, inboxId: p.inboxId });
-		setStatus('matcher: ready');
-		state.proposals.splice(Math.min(i, partner), 2, single);
+	setSplit: async (inboxId, mode) => {
+		await post(`/api/inbox/${inboxId}/mode`, { mode });
+		state.proposals = state.proposals.filter(p => p.inboxId !== inboxId);
+		await loadState(true);
 		render();
 	},
 	setTarget: (i, val) => {
 		const [mode, id] = val.split(':');
 		const p = state.proposals[i];
 		p.mode = mode;
-		if (mode === 'update') { p.pageId = +id; } else { p.notebookId = +id; }
+		if (mode === 'update') p.pageId = +id; else p.notebookId = +id;
+	},
+	confirm: async () => {
+		const byInbox = Map.groupBy(state.proposals, p => p.inboxId);
+		for (const [inboxId, props] of byInbox) {
+			const units = props.map(p => ({ file: p.file, action: p.mode === 'update' ? `update:${p.pageId}` : `new:${p.notebookId ?? state.notebooks[0].id}` }));
+			await post(`/api/inbox/${inboxId}/resolve`, { units });
+		}
+		state.proposals = [];
+		state.view = state.notebookId ? 'notebook' : 'library';
+		await loadState(true);
+		render();
 	},
 	setIdentifier: async (pageId, val) => {
-		const p = state.pages.find(x => x.id === pageId);
-		p.identifier = val.trim() || p.identifier;
-		await putRec('pages', p);
-		render();
+		if (!val.trim()) return;
+		await api(`/api/pages/${pageId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: val.trim() }) });
+		await loadState(true);
+	},
+	restore: async (pageId, at) => {
+		await post(`/api/pages/${pageId}/restore`, { at });
+		await loadState(true);
+		renderPageOverlay(pageId);
 	},
 	deletePage: async pageId => {
 		if (!confirm('Delete this page and its history?')) return;
-		await delRec('pages', pageId);
-		featCache.delete(pageId);
-		await refresh(); ui.closeOverlay(); render();
+		await api(`/api/pages/${pageId}`, { method: 'DELETE' });
+		ui.closeOverlay();
+		await loadState(true);
 	},
-	confirm: confirmAll,
 };
 
-// ---------- self-test ----------
-function testCanvas(shift, variant) {
-	const c = document.createElement('canvas');
-	c.width = 400; c.height = 500;
-	const x = c.getContext('2d');
-	x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 500);
-	x.fillStyle = '#222'; x.font = '22px serif';
-	const lines = variant
-		? ['pack my box with', 'five dozen jugs', 'groceries: eggs', 'call the plumber', 'water the plants', 'renew passport']
-		: ['the quick brown', 'fox jumps over', 'the lazy dog', 'laborsnaps p.14', 'meeting at nine', 'buy more coffee'];
-	lines.forEach((t, i) => x.fillText(t, 30 + shift, 60 + i * 52 + shift));
-	x.strokeStyle = '#333'; x.lineWidth = 2;
-	x.beginPath(); x.moveTo(24 + shift, 320); x.lineTo(320 + shift, variant ? 400 : 350); x.stroke();
-	return c;
-}
-const ping = m => { if (location.search.includes('report')) fetch(`/mark-${m}`).catch(() => {}); };
-function selfTest() {
-	ping('selftest-start');
-	const a = featuresFromCanvas(testCanvas(0, false));
-	ping('feats-a-' + a.des.rows);
-	const b = featuresFromCanvas(testCanvas(7, false));
-	const c = featuresFromCanvas(testCanvas(0, true));
-	ping('feats-all');
-	const same = compare(a, b), diff = compare(a, c);
-	ping(`compared-same-${same.inliers}-${same.good}-diff-${diff.inliers}-${diff.good}`);
-	[a, b, c].forEach(f => { f.kp.delete(); f.des.delete(); });
-	const pass = same.inliers >= MATCH.minInliers && same.inliers >= 3 * diff.inliers;
-	console.log('selfTest', { same, diff, pass });
-	return pass;
-}
-
-// ---------- boot ----------
-async function waitCV() {
-	let hooked = false;
-	for (let i = 0; i < 600; i++) {
-		if (typeof cv !== 'undefined') {
-			if (cv.Mat) return true;
-			if (!hooked && typeof cv.then === 'function') {
-				hooked = true;
-				cv.then(m => { cv = m; }); // emscripten self-resolving thenable: awaiting it loops forever
-			}
-		}
-		await new Promise(r => setTimeout(r, 100));
-	}
-	return false;
-}
-(async () => {
-	db = await openDB();
-	await refresh();
-	render();
-	$('#filepick').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
-	if (await waitCV()) {
-		cvOk = true;
-		ping('cv-ready');
-		const pass = selfTest();
-		setStatus(pass ? 'matcher: ready' : 'matcher: ready (self-test FAILED — check console)');
-		if (location.search.includes('report')) fetch(`/selftest-${pass ? 'pass' : 'fail'}`).catch(() => {});
-		processInbox();
-	} else {
-		setStatus('matcher: failed to load opencv.js — check network');
-	}
-})();
+$('#filepick').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+loadState(true).then(render).catch(() => setStatus('server unreachable'));
 </script>
 </body>
 </html>
