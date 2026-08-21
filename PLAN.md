@@ -59,7 +59,9 @@ Matching (calibrated on `samples/` — 29 real iPhone photos, two notebooks; see
 - Validation (`analysis/validate.py`, python): warped re-shots 29/29 top-1; spread halves vs full library 58/58 (SIFT) / 57/58 (AKAZE — miss is a blank half, correctly scores 0).
 - Browser e2e on real photos (`analysis/e2e_samples.py`): distinct pages → all new; warped re-shots → confident correct updates; split spread re-shot → both halves update correct pages.
 
-**Spread support**: review rows have "split spread" (and "treat all as two-page spreads"); split cuts along the long axis (pages are photographed stacked, spine horizontal), each half matched independently. "merge halves" undoes.
+**Capture is fire-and-forget** (decided 2026-08-21: recognition can be eventually consistent; quick snapshot is the priority). Photos land in an IndexedDB inbox instantly; matching runs in the background; confident results auto-apply (updates AND new-page appends — page history + per-snap "restore" make mistakes recoverable); only unsure matches wait in a "needs sorting" tray. Inbox survives reload and resumes processing.
+
+**Spread support**: sticky capture-mode toggle (single pages / two-up spreads) next to Snap; spread photos auto-split along the long axis (pages are photographed stacked, spine horizontal), each half matched independently. In the sorting tray: "split spread" / "merge halves" per row.
 
 Notes:
 - HEIC decodes only in Safari; use JPEG elsewhere.
