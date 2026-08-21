@@ -51,7 +51,7 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 
 Until there's a native app, recognition runs on the server (mini2); the phone just uploads and can close immediately. Native app later does capture; processing still must not require the app to stay open — same inbox seam, so client-wasm / server / on-device Vision are interchangeable behind it.
 
-- `server/main.py` — FastAPI + SQLite + files (uv script). Upload → inbox row → worker thread matches (SIFT — better than the browser's AKAZE) → auto-apply or unsure tray. Kagaya service `laborsnaps` on **:8642** (tailnet: http://mini2.skate-in.ts.net:8642), `LSN_PORT`/`LSN_DATA` env for test instances. Data in `server/data/` (gitignored).
+- `server/main.py` — FastAPI + SQLite + files (uv script). Upload → inbox row → worker thread matches (SIFT — better than the browser's AKAZE) → auto-apply or unsure tray. Pitchfork daemon `laborsnaps/poc` (`pitchfork start poc`) on **:8642** (tailnet: http://mini2.skate-in.ts.net:8642), `LSN_PORT`/`LSN_DATA` env for test instances. Data in `server/data/` (gitignored).
 - `poc/index.html` — same single-file UI, now a thin API client (no opencv.js, no IndexedDB; polls `/api/state` when visible).
 - e2e: `uv run analysis/e2e_server.py` — boots a temp server, runs real-photo suite (append/spread/re-shot-update/restore) + browser click-through.
 

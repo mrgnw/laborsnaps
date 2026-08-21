@@ -1,4 +1,0 @@
-[poc]
-run = "uv run server/main.py"
-ports = [8642]
-autostart = true

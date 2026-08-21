@@ -1,0 +1,8 @@
+#:schema https://pitchfork.jdx.dev/schema.json
+namespace = "laborsnaps"
+
+[daemons.poc]
+run = "exec uv run server/main.py"
+retry = true
+port = 8642
+ready_port = 8642
