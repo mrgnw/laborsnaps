@@ -8,6 +8,7 @@ import os
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -39,11 +40,21 @@ MATCH = {
 }
 
 
+@contextmanager
 def db():
+	# sqlite3's own context manager never closes the connection — that leaked fds
+	# until accept() died with EMFILE under the frontend's polling
 	c = sqlite3.connect(DATA / 'laborsnaps.db', check_same_thread=False)
 	c.row_factory = sqlite3.Row
 	c.execute('PRAGMA journal_mode=WAL')
-	return c
+	try:
+		yield c
+		c.commit()
+	except Exception:
+		c.rollback()
+		raise
+	finally:
+		c.close()
 
 
 with db() as c:
