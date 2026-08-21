@@ -51,16 +51,17 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 
 Single-file web app, no build. Serve the `poc/` dir (any static server, e.g. `uv run python -m http.server 8642`) — needs http for camera-free image drop + IndexedDB; opencv.js loads from CDN.
 
-Proven end-to-end (`uv run analysis/e2e.py <server-access-log>` drives the real app in headless WebKit):
+Matching (calibrated on `samples/` — 29 real iPhone photos, two notebooks; see `analysis/`):
 
-- 3 new page photos → appended as pages 1-3
-- re-shot page 1 with an extra line, shifted framing → confident update of page 1 (188 RANSAC inliers vs 8 for runner-up)
-- genuinely new page on identical stationery → correctly "new" (best false score 25, killed by margin rule)
-- history: page 1 holds 2 snaps after update
+- **AKAZE @1600px, ink-masked** (adaptive threshold + dilate → keypoints only on ink). ORB failed on real handwriting (max 13 inliers on true pairs); SIFT was best but opencv.js doesn't ship it; AKAZE is nearly as good and ships.
+- Ratio test 0.7 → RANSAC homography → **sanity checks** (determinant 0.04–25, perspective terms ≤0.002, inlier hull ≥120×120px). Without these, degenerate homographies gave 40–77 fake inliers by matching page outlines/table instead of ink.
+- Decision: confident = ≥60 inliers AND ≥3× runner-up; unsure = ≥22 AND ≥2×. Real-data separation: true matches 65–2900, false floor ≤30 (mostly bleed-through from adjacent pages — thin paper is the structural false-match source).
+- Validation (`analysis/validate.py`, python): warped re-shots 29/29 top-1; spread halves vs full library 58/58 (SIFT) / 57/58 (AKAZE — miss is a blank half, correctly scores 0).
+- Browser e2e on real photos (`analysis/e2e_samples.py`): distinct pages → all new; warped re-shots → confident correct updates; split spread re-shot → both halves update correct pages.
 
-Matching: ORB (800 features, ~900px) → ratio-test → RANSAC homography inlier count. Decision needs absolute score AND margin over 2nd candidate (shared ruled lines make wrong pages score ~10-25). Thresholds in `MATCH` at top of file — tune with real photos; review rows show top-3 scores.
+**Spread support**: review rows have "split spread" (and "treat all as two-page spreads"); split cuts along the long axis (pages are photographed stacked, spine horizontal), each half matched independently. "merge halves" undoes.
 
 Notes:
 - HEIC decodes only in Safari; use JPEG elsewhere.
 - Automation gotcha: opencv.js is an emscripten self-resolving thenable — `await cv` hangs forever; and its 10MB script kills Playwright/CDP observation, so e2e reports via fetch pings to the server log.
-- Skipped for now: spread split, identifier OCR (per-page identifier is editable text), camera capture, perspective crop.
+- Skipped for now: identifier OCR (per-page identifier is editable text), camera capture, perspective crop, auto spread detection (manual toggle).

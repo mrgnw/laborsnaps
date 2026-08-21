@@ -98,15 +98,16 @@
 <script>
 'use strict';
 
+// calibrated on samples/ (analysis/validate.py): AKAZE true-match min 65, false max 30
 const MATCH = {
-	features: 800,
-	ratio: 0.75,
+	ratio: 0.7,
 	minGood: 10,
-	minInliers: 30,
-	uncertain: 12,
-	matchDim: 900,
-	storeDim: 1400,
-	maxBatch: 24,
+	minInliers: 60,
+	uncertain: 22,
+	minHullArea: 120 * 120,
+	matchDim: 1600,
+	storeDim: 1600,
+	maxBatch: 40,
 	maxPages: 500,
 };
 
@@ -179,11 +180,32 @@ function featuresFromCanvas(c) {
 	const gray = new cv.Mat();
 	cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
 	src.delete();
-	const orb = new cv.ORB(MATCH.features);
-	const kp = new cv.KeyPointVector(), des = new cv.Mat(), none = new cv.Mat();
-	orb.detectAndCompute(gray, none, kp, des);
-	gray.delete(); none.delete(); orb.delete();
+	// match ink, not paper: page outlines + table texture caused false homographies
+	const ink = new cv.Mat();
+	cv.adaptiveThreshold(gray, ink, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, 12);
+	const kernel = cv.Mat.ones(13, 13, cv.CV_8U);
+	cv.dilate(ink, ink, kernel, new cv.Point(-1, -1), 1, cv.BORDER_CONSTANT, cv.morphologyDefaultBorderValue());
+	kernel.delete();
+	const det = new cv.AKAZE();
+	const kp = new cv.KeyPointVector(), des = new cv.Mat();
+	det.detectAndCompute(gray, ink, kp, des);
+	gray.delete(); ink.delete(); det.delete();
 	return { kp, des };
+}
+function hullArea(pts) {
+	if (pts.length < 3) return 0;
+	const s = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+	const lower = [], upper = [];
+	for (const p of s) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), p) <= 0) lower.pop(); lower.push(p); }
+	for (const p of s.toReversed()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), p) <= 0) upper.pop(); upper.push(p); }
+	const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+	let area = 0;
+	for (let i = 0; i < hull.length; i++) {
+		const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
+		area += x1 * y2 - x2 * y1;
+	}
+	return Math.abs(area) / 2;
 }
 async function featuresFromBlob(blob) {
 	const bmp = await bitmapFrom(blob);
@@ -222,10 +244,22 @@ function compare(fa, fb) {
 			const dm = cv.matFromArray(good.length, 1, cv.CV_32FC2, dst);
 			const mask = new cv.Mat();
 			const H = cv.findHomography(sm, dm, cv.RANSAC, 5, mask);
-			inliers = cv.countNonZero(mask);
+			// degenerate homographies fake huge inlier counts: sanity-check shape + inlier spread
+			if (!H.empty()) {
+				const h = H.data64F;
+				const det = h[0] * h[4] - h[1] * h[3];
+				if (det > 0.04 && det < 25 && Math.abs(h[6]) <= 0.002 && Math.abs(h[7]) <= 0.002) {
+					const sIn = [], dIn = [];
+					for (let i = 0; i < good.length; i++) if (mask.data[i]) {
+						sIn.push([src[2 * i], src[2 * i + 1]]);
+						dIn.push([dst[2 * i], dst[2 * i + 1]]);
+					}
+					if (hullArea(sIn) >= MATCH.minHullArea && hullArea(dIn) >= MATCH.minHullArea) inliers = sIn.length;
+				}
+			}
 			sm.delete(); dm.delete(); mask.delete(); H.delete();
 		} catch (e) {
-			inliers = good.length; // ponytail: homography API failed, raw good-match count is a usable score
+			inliers = 0;
 		}
 	}
 	bf.delete(); mm.delete();
@@ -233,6 +267,26 @@ function compare(fa, fb) {
 }
 
 // ---------- import flow ----------
+async function analyzeBlob(blob, name, extra) {
+	const feats = await featuresFromBlob(blob);
+	const candidates = [];
+	for (const p of state.pages.slice(0, MATCH.maxPages)) {
+		const s = compare(feats, await pageFeatures(p));
+		if (s.good > 0) candidates.push({ pageId: p.id, ...s });
+	}
+	candidates.sort((a, b) => b.inliers - a.inliers || b.good - a.good);
+	feats.kp.delete(); feats.des.delete();
+	const best = candidates[0], second = candidates[1];
+	// a true match dwarfs its runner-up (calibrated ~10x); shared stationery + bleed-through
+	// give wrong pages up to ~30, so require margin, not just absolute score
+	const margin = k => best && (!second || best.inliers >= k * second.inliers);
+	const prop = { name, blob, url: URL.createObjectURL(blob), candidates: candidates.slice(0, 3), part: null, ...extra };
+	if (best && best.inliers >= MATCH.minInliers && margin(3)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'ok' });
+	else if (best && best.inliers >= MATCH.uncertain && margin(2)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'warn' });
+	else Object.assign(prop, { mode: 'new', notebookId: state.notebookId ?? state.notebooks[0].id, flag: 'new' });
+	return prop;
+}
+
 async function importFiles(files) {
 	if (!cvOk) { alert('Matcher still loading — try again in a few seconds.'); return; }
 	let list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpg|jpeg|png|webp)$/i.test(f.name));
@@ -242,29 +296,12 @@ async function importFiles(files) {
 		await putRec('notebooks', { name: 'First notebook', at: Date.now() });
 		await refresh();
 	}
-	const pages = state.pages.slice(0, MATCH.maxPages);
 	const proposals = [];
 	for (let i = 0; i < list.length; i++) {
 		setStatus(`matching ${i + 1}/${list.length}…`);
 		try {
 			const blob = await toStoredJpeg(list[i]);
-			const feats = await featuresFromBlob(blob);
-			const candidates = [];
-			for (const p of pages) {
-				const s = compare(feats, await pageFeatures(p));
-				if (s.good > 0) candidates.push({ pageId: p.id, ...s });
-			}
-			candidates.sort((a, b) => b.inliers - a.inliers || b.good - a.good);
-			feats.kp.delete(); feats.des.delete();
-			const best = candidates[0], second = candidates[1];
-			// shared stationery (ruled lines, same pen) makes wrong pages score ~10-25;
-			// a true match dwarfs its runner-up, so require margin, not just absolute score
-			const margin = k => best && (!second || best.inliers >= k * second.inliers);
-			const prop = { name: list[i].name, blob, url: URL.createObjectURL(blob), candidates: candidates.slice(0, 3) };
-			if (best && best.inliers >= MATCH.minInliers && margin(3)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'ok' });
-			else if (best && best.inliers >= MATCH.uncertain && margin(2)) Object.assign(prop, { mode: 'update', pageId: best.pageId, flag: 'warn' });
-			else Object.assign(prop, { mode: 'new', notebookId: state.notebookId ?? state.notebooks[0].id, flag: 'new' });
-			proposals.push(prop);
+			proposals.push(await analyzeBlob(blob, list[i].name, { srcName: list[i].name, srcBlob: blob }));
 		} catch (e) {
 			console.error(list[i].name, e);
 			alert(`Could not read ${list[i].name} (HEIC only decodes in Safari — use JPEG elsewhere).`);
@@ -275,6 +312,28 @@ async function importFiles(files) {
 	state.proposals = proposals;
 	state.newTarget = state.notebookId ?? state.notebooks[0].id;
 	state.view = 'review';
+	render();
+}
+
+async function splitUnit(i) {
+	const p = state.proposals[i];
+	const bmp = await bitmapFrom(p.srcBlob);
+	const w = bmp.width, h = bmp.height, portrait = h >= w;
+	const rects = portrait
+		? [[0, 0, w, h / 2, 'top'], [0, h / 2, w, h / 2, 'bottom']]
+		: [[0, 0, w / 2, h, 'left'], [w / 2, 0, w / 2, h, 'right']];
+	const units = [];
+	for (let k = 0; k < 2; k++) {
+		const [x, y, cw, ch, label] = rects[k];
+		const c = document.createElement('canvas');
+		c.width = cw; c.height = ch;
+		c.getContext('2d').drawImage(bmp, x, y, cw, ch, 0, 0, cw, ch);
+		const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+		setStatus(`matching ${label} half…`);
+		units.push(await analyzeBlob(blob, `${p.srcName} · ${label}`, { srcName: p.srcName, srcBlob: p.srcBlob, part: k, partLabel: label }));
+	}
+	setStatus('matcher: ready');
+	state.proposals.splice(i, 1, ...units);
 	render();
 }
 
@@ -366,17 +425,22 @@ function renderReview() {
 			const pg = state.pages.find(x => x.id === c.pageId);
 			return pg ? `${esc(pageLabel(pg))} ×${c.inliers}/${c.good}` : '';
 		}).filter(Boolean).join(' · ') || 'no candidates';
+		const action = p.part === null
+			? `<a onclick="ui.split(${i})">split spread</a>`
+			: p.part === 0 ? `<a onclick="ui.unsplit(${i})">merge halves</a>` : '';
 		return `<div class="match">
 			<img src="${p.url}">
 			<div class="what">
 				<div class="row-top">${tag}<span class="hint">${esc(p.name)}</span></div>
 				<select onchange="ui.setTarget(${i}, this.value)">${options(i)}</select>
-				<div class="debug">scores (inliers/good): ${dbg}</div>
+				<div class="debug">scores (inliers/good): ${dbg} ${action ? '· ' + action : ''}</div>
 			</div>
 		</div>`;
 	}).join('');
+	const anySingles = state.proposals.some(p => p.part === null);
 	return `<a class="crumb" onclick="ui.back()">✕ discard</a>
 		<h2>${state.proposals.length} snap${state.proposals.length > 1 ? 's' : ''}</h2>
+		${anySingles ? '<p class="hint" style="margin-bottom:12px"><a onclick="ui.splitAll()">treat all as two-page spreads</a></p>' : ''}
 		${rows}
 		<div class="toolbar"><button onclick="ui.confirm()">Save all</button></div>`;
 }
@@ -422,6 +486,20 @@ const ui = {
 		await putRec('notebooks', { name, at: Date.now() });
 		await refresh(); render();
 	},
+	split: i => splitUnit(i),
+	splitAll: async () => {
+		for (let i = state.proposals.length - 1; i >= 0; i--)
+			if (state.proposals[i].part === null) await splitUnit(i);
+	},
+	unsplit: async i => {
+		const p = state.proposals[i];
+		const partner = state.proposals.findIndex(x => x !== p && x.srcName === p.srcName && x.part !== null);
+		setStatus('matching…');
+		const single = await analyzeBlob(p.srcBlob, p.srcName, { srcName: p.srcName, srcBlob: p.srcBlob });
+		setStatus('matcher: ready');
+		state.proposals.splice(Math.min(i, partner), 2, single);
+		render();
+	},
 	setTarget: (i, val) => {
 		const [mode, id] = val.split(':');
 		const p = state.proposals[i];
@@ -451,8 +529,8 @@ function testCanvas(shift, variant) {
 	x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 500);
 	x.fillStyle = '#222'; x.font = '22px serif';
 	const lines = variant
-		? ['pack my box with', 'five dozen jugs', 'groceries: eggs', 'call the plumber']
-		: ['the quick brown', 'fox jumps over', 'the lazy dog', 'laborsnaps p.14'];
+		? ['pack my box with', 'five dozen jugs', 'groceries: eggs', 'call the plumber', 'water the plants', 'renew passport']
+		: ['the quick brown', 'fox jumps over', 'the lazy dog', 'laborsnaps p.14', 'meeting at nine', 'buy more coffee'];
 	lines.forEach((t, i) => x.fillText(t, 30 + shift, 60 + i * 52 + shift));
 	x.strokeStyle = '#333'; x.lineWidth = 2;
 	x.beginPath(); x.moveTo(24 + shift, 320); x.lineTo(320 + shift, variant ? 400 : 350); x.stroke();
