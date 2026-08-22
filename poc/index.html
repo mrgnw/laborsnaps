@@ -35,24 +35,25 @@
 	.crumb { font-size: 13.5px; margin-bottom: 14px; display: block; }
 	h2 { font-family: var(--display); font-size: 26px; margin-bottom: 14px; }
 	.hint { color: var(--muted); font-size: 13.5px; }
-	.nb {
-		border: 1px solid var(--line); border-radius: 12px; padding: 16px;
-		display: flex; gap: 14px; align-items: center; background: #fff;
-		box-shadow: var(--shadow); margin-bottom: 12px; cursor: pointer;
+	.toolbar { display: flex; gap: 10px; align-items: center; margin: 4px 0 14px; flex-wrap: wrap; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+	.sec {
+		grid-column: 1 / -1; position: sticky; top: 0; z-index: 2; background: var(--bg);
+		display: flex; align-items: baseline; gap: 8px; padding: 12px 0 4px; cursor: pointer;
+		border-bottom: 1px solid var(--line);
 	}
-	.nb .name { font-weight: 600; }
-	.nb .info { color: var(--muted); font-size: 12.5px; }
-	.nb .thumbs { margin-left: auto; display: flex; gap: 5px; }
-	.nb .thumbs img { width: 30px; height: 40px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
-	.toolbar { display: flex; gap: 10px; align-items: center; margin: 18px 0; flex-wrap: wrap; }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; }
-	.cell { cursor: pointer; position: relative; }
-	.cell img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
-	.cell .n { font-size: 12px; color: var(--muted); text-align: center; }
-	.cell .ago {
-		position: absolute; top: 6px; right: 6px; background: rgba(28,25,23,0.55);
-		color: #fff; font-size: 10.5px; border-radius: 999px; padding: 1px 7px;
-	}
+	.sec .tri { color: var(--muted); font-size: 11px; transition: transform 0.12s; display: inline-block; }
+	.sec.closed .tri { transform: rotate(-90deg); }
+	.sec .name { font-family: var(--display); font-size: 19px; font-weight: 600; }
+	.sec .meta { color: var(--muted); font-size: 12.5px; }
+	.sec.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
+	.sec.addrow { cursor: default; border-bottom: 0; gap: 6px; }
+	.sec.addrow input { padding: 5px 9px; font-size: 13px; }
+	.cell { cursor: pointer; }
+	.cell img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #fff; display: block; }
+	.cell .n { display: flex; gap: 5px; align-items: baseline; font-size: 12px; padding-top: 2px; }
+	.cell .ago { color: var(--muted); font-size: 11px; }
+	.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); align-self: center; }
 	.drop {
 		border: 2px dashed var(--line); border-radius: 14px; padding: 34px;
 		text-align: center; color: var(--muted); margin: 18px 0; cursor: pointer;
@@ -97,7 +98,8 @@
 <script>
 'use strict';
 
-const state = { view: 'library', notebooks: [], pages: [], inbox: [], notebookId: null, proposals: [] };
+const state = { view: 'grid', notebooks: [], pages: [], inbox: [], proposals: [] };
+const collapsed = new Set(JSON.parse(localStorage.getItem('collapsed') || '[]'));
 let lastSig = '';
 
 // ---------- api ----------
@@ -115,12 +117,12 @@ async function loadState(force) {
 }
 setInterval(() => { if (!document.hidden) loadState().catch(() => {}); }, 2500);
 
-async function importFiles(files) {
+async function importFiles(files, notebookId) {
 	const list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpg|jpeg|png|webp)$/i.test(f.name));
 	if (!list.length) return;
 	const fd = new FormData();
 	list.forEach(f => fd.append('files', f));
-	if (state.notebookId) fd.append('notebook_id', state.notebookId);
+	if (notebookId) fd.append('notebook_id', notebookId);
 	setStatus(`uploading ${list.length}…`);
 	await fetch('/api/snaps', { method: 'POST', body: fd });
 	await loadState(true);
@@ -147,7 +149,7 @@ const img = file => `/img/${encodeURIComponent(file)}`;
 
 // ---------- views ----------
 function render() {
-	const views = { library: renderLibrary, notebook: renderNotebook, review: renderReview };
+	const views = { grid: renderGrid, review: renderReview };
 	$('#app').innerHTML = views[state.view]();
 }
 function snapToolbar() {
@@ -155,36 +157,32 @@ function snapToolbar() {
 	return `<button onclick="ui.pick()">📷 Snap photos</button>
 		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
 }
-function renderLibrary() {
-	const cards = state.notebooks.map(nb => {
+function renderGrid() {
+	const secs = state.notebooks.map(nb => {
 		const pages = state.pages.filter(p => p.notebookId === nb.id);
-		const last = Math.max(0, ...pages.flatMap(p => p.snaps.map(s => s.at)));
-		const thumbs = pages.slice(-3).map(p => `<img src="${img(p.snaps[0].file)}">`).join('');
-		return `<div class="nb" onclick="ui.openNotebook(${nb.id})">
-			<div><div class="name">${esc(nb.name)}</div>
-			<div class="info">${pages.length} pages${last ? ` · synced ${fmtAgo(last)} ago` : ''}</div></div>
-			<div class="thumbs">${thumbs}</div>
+		const maxAt = Math.max(0, ...pages.map(p => p.snaps[0].at));
+		const open = !collapsed.has(nb.id);
+		const head = `<div class="sec ${open ? '' : 'closed'}" onclick="ui.toggle(${nb.id})"
+			ondragover="event.preventDefault(); this.classList.add('over')"
+			ondragleave="this.classList.remove('over')"
+			ondrop="event.preventDefault(); this.classList.remove('over'); ui.dropTo(event, ${nb.id})">
+			<span class="tri">▾</span><span class="name">${esc(nb.name)}</span>
+			<span class="meta">${pages.length}${maxAt ? ` · ${fmtAgo(maxAt)}` : ''}</span>
 		</div>`;
-	}).join('') || '<p class="hint">No notebooks yet — add one, or just drop photos.</p>';
-	return `<h2>Notebooks</h2>${cards}
-		<div class="toolbar">
-			<input type="text" id="nbname" placeholder="New notebook name">
-			<button class="quiet" onclick="ui.addNotebook()">add</button>
-			${snapToolbar()}
+		const cells = open ? pages.map(p => `<div class="cell" onclick="ui.openPage(${p.id})">
+			<img src="${img(p.snaps[0].file)}" loading="lazy">
+			<div class="n">${p.snaps[0].at === maxAt ? '<span class="dot"></span>' : ''}${esc(p.identifier)}
+				<span class="ago">${fmtAgo(p.snaps[0].at)}</span></div>
+		</div>`).join('') : '';
+		return head + cells;
+	}).join('');
+	return `<div class="toolbar">${snapToolbar()}</div>
+		<div class="grid">${secs}
+			<div class="sec addrow">
+				<input type="text" id="nbname" placeholder="new notebook">
+				<button class="quiet" id="nbadd" onclick="ui.addNotebook()">add</button>
+			</div>
 		</div>
-		${dropZone()}`;
-}
-function renderNotebook() {
-	const nb = state.notebooks.find(n => n.id === state.notebookId);
-	const pages = state.pages.filter(p => p.notebookId === nb.id);
-	const cells = pages.map(p => `<div class="cell" onclick="ui.openPage(${p.id})">
-		<span class="ago">${fmtAgo(p.snaps[0].at)}</span>
-		<img src="${img(p.snaps[0].file)}"><div class="n">${esc(p.identifier)}</div>
-	</div>`).join('') || '<p class="hint">Empty — snap some pages.</p>';
-	return `<a class="crumb" onclick="ui.back()">‹ Notebooks</a>
-		<h2>${esc(nb.name)}</h2>
-		<div class="grid">${cells}</div>
-		<div class="toolbar">${snapToolbar()}</div>
 		${dropZone()}`;
 }
 function renderReview() {
@@ -224,7 +222,7 @@ function dropZone() {
 		ondragover="event.preventDefault(); this.classList.add('over')"
 		ondragleave="this.classList.remove('over')"
 		ondrop="event.preventDefault(); this.classList.remove('over'); ui.drop(event)">
-		drop page photos here (or click) — singles and spreads, any mix, no setup; matched across all notebooks
+		drop page photos here (or click) — singles and spreads, any mix; drop onto a notebook name to target it for new pages
 	</div>`;
 }
 function renderPageOverlay(pageId) {
@@ -251,8 +249,13 @@ function renderPageOverlay(pageId) {
 const ui = {
 	pick: () => $('#filepick').click(),
 	drop: e => importFiles(e.dataTransfer.files),
-	back: () => { state.proposals = []; state.view = state.notebookId && state.view !== 'notebook' ? 'notebook' : 'library'; if (state.view === 'library') state.notebookId = null; render(); },
-	openNotebook: id => { state.notebookId = id; state.view = 'notebook'; render(); },
+	dropTo: (e, notebookId) => importFiles(e.dataTransfer.files, notebookId),
+	back: () => { state.proposals = []; state.view = 'grid'; render(); },
+	toggle: id => {
+		collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
+		localStorage.setItem('collapsed', JSON.stringify([...collapsed]));
+		render();
+	},
 	openPage: id => renderPageOverlay(id),
 	closeOverlay: () => { $('#overlay').hidden = true; },
 	addNotebook: async () => {
@@ -286,7 +289,7 @@ const ui = {
 			await post(`/api/inbox/${inboxId}/resolve`, { units });
 		}
 		state.proposals = [];
-		state.view = state.notebookId ? 'notebook' : 'library';
+		state.view = 'grid';
 		await loadState(true);
 		render();
 	},
