@@ -52,7 +52,7 @@ iOS first. Svelte PWA and/or symbiote-native (svelte support just landed).
 Until there's a native app, recognition runs on the server (mini2); the phone just uploads and can close immediately. Native app later does capture; processing still must not require the app to stay open — same inbox seam, so client-wasm / server / on-device Vision are interchangeable behind it.
 
 - `server/main.py` — FastAPI + SQLite + files (uv script). Upload → inbox row → worker thread matches (SIFT — better than the browser's AKAZE) → auto-apply or unsure tray. Pitchfork daemon `laborsnaps/poc` (`pitchfork start poc`) on **:8642** (tailnet: http://mini2.skate-in.ts.net:8642), `LSN_PORT`/`LSN_DATA` env for test instances. Data in `server/data/` (gitignored).
-- `poc/index.html` — same single-file UI, now a thin API client (no opencv.js, no IndexedDB; polls `/api/state` when visible).
+- `poc/index.html` — same single-file UI, now a thin API client (no opencv.js, no IndexedDB; polls `/api/state` when visible). Layout (2026-08-22, picked from `mockups/` after Mobbin research): **one dense grid** — browsing latest snaps is the point, so all pages share a single grid; notebooks are sticky collapsible section headers (state persisted), freshest page per notebook dotted, drop onto a header targets that notebook for new pages. The 10 explored directions live in `mockups/index.html`.
 - e2e: `uv run analysis/e2e_server.py` — boots a temp server, runs real-photo suite (append/spread/re-shot-update/restore) + browser click-through.
 
 The earlier client-side matcher (AKAZE in opencv.js wasm) lives in git history (`322ed03`) if we want offline-in-browser back.
