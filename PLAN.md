@@ -67,9 +67,16 @@ Matching (calibrated on `samples/` — 29 real iPhone photos, two notebooks; see
 
 **Capture is fire-and-forget** (decided 2026-08-21: recognition can be eventually consistent; quick snapshot is the priority). Photos land in an IndexedDB inbox instantly; matching runs in the background; confident results auto-apply (updates AND new-page appends — page history + per-snap "restore" make mistakes recoverable); only unsure matches wait in a "needs sorting" tray. Inbox survives reload and resumes processing.
 
-**Spread support**: sticky capture-mode toggle (single pages / two-up spreads) next to Snap; spread photos auto-split along the long axis (pages are photographed stacked, spine horizontal), each half matched independently. In the sorting tray: "split spread" / "merge halves" per row.
+**Spread support — layout inferred per photo** (2026-08-22: sessions freely mix singles and spreads, and a page captured single can later arrive inside a spread and vice versa). The worker matches the whole photo *and* both halves against the library, then decides:
+
+- whole photo matches a page → project that page's corners back into the photo (via the homography): extent ≥0.65 of the long axis = single, less = spread (the page fills only one half).
+- both halves match different pages = spread; same page = single.
+- one half matches and the stored page projects ≥1.3× beyond the half = single (half-crop of one page); contained = spread.
+- nothing matches (brand-new content) → fall back to the sticky capture-mode select, which is now *only* that: "new photos: singles / spreads".
+
+Spreads split along the long axis (pages photographed stacked, spine horizontal), each half matched independently. Tray "split spread" / "merge halves" send `force-spread` / `force-single` so an explicit choice bypasses inference. Irreducible case: brand-new content can't be layout-inferred from matching — the fallback select covers it.
 
 Notes:
 - HEIC decodes only in Safari; use JPEG elsewhere.
 - Automation gotcha: opencv.js is an emscripten self-resolving thenable — `await cv` hangs forever; and its 10MB script kills Playwright/CDP observation, so e2e reports via fetch pings to the server log.
-- Skipped for now: identifier OCR (per-page identifier is editable text), camera capture, perspective crop, auto spread detection (manual toggle).
+- Skipped for now: identifier OCR (per-page identifier is editable text), camera capture, perspective crop, layout inference for brand-new content (would need gutter/ink-gap heuristics; fallback select covers it).
