@@ -179,6 +179,11 @@ try:
 		page.click('.stack >> nth=0')
 		page.wait_for_function('document.querySelectorAll(".cell").length === 0', timeout=5_000)
 		check('UI stack collapses back', True)
+		page.click('.stack >> nth=1')
+		page.wait_for_selector('.nbdel', timeout=5_000)
+		page.click('.nbdel')
+		page.wait_for_function('document.querySelectorAll(".stack").length === 2', timeout=5_000)
+		check('UI delete notebook', True)
 		browser.close()
 finally:
 	srv.terminate()

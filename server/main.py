@@ -390,6 +390,18 @@ def resolve(iid: int, body: dict = Body(...)):
 	return {'ok': True}
 
 
+@app.delete('/api/notebooks/{nid}')
+def delete_notebook(nid: int):
+	with db() as c:
+		pids = [r['id'] for r in c.execute('SELECT id FROM pages WHERE notebook_id = ?', (nid,))]
+		c.execute('DELETE FROM snaps WHERE page_id IN (SELECT id FROM pages WHERE notebook_id = ?)', (nid,))
+		c.execute('DELETE FROM pages WHERE notebook_id = ?', (nid,))
+		c.execute('DELETE FROM notebooks WHERE id = ?', (nid,))
+	for pid in pids:
+		feat_cache.pop(pid, None)
+	return {'ok': True}
+
+
 @app.post('/api/pages/{pid}/split')
 def split_page(pid: int):
 	with db() as c:

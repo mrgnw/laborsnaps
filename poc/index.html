@@ -54,6 +54,10 @@
 	.stack.open .ply.p1, .stack.open .ply.p2 { display: none; }
 	.stack.open .ply.p0 { outline: 2px solid var(--accent); outline-offset: -1px; }
 	.stack.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
+	.nbdel {
+		position: absolute; top: 6px; right: 6px; z-index: 1; width: 22px; height: 22px;
+		padding: 0; border-radius: 999px; background: rgba(28,25,23,0.55); font-size: 12px; line-height: 1;
+	}
 	.stack.ghost {
 		border: 2px dashed var(--line); border-radius: 6px; display: flex;
 		align-items: center; justify-content: center; flex-direction: column; gap: 4px;
@@ -181,6 +185,7 @@ function renderGrid() {
 			ondragleave="this.classList.remove('over')"
 			ondrop="event.preventDefault(); this.classList.remove('over'); ui.dropTo(event, ${nb.id})">
 			${plies}
+			${open ? `<button class="nbdel" onclick="event.stopPropagation(); ui.deleteNotebook(${nb.id})">✕</button>` : ''}
 			<div class="label"><span class="name">${esc(nb.name)}</span>
 				<span class="meta">${pages.length}${maxAt ? ` · ${fmtAgo(maxAt)}` : ''}</span></div>
 		</div>`;
@@ -319,6 +324,15 @@ const ui = {
 		await post(`/api/pages/${pageId}/restore`, { at });
 		await loadState(true);
 		renderPageOverlay(pageId);
+	},
+	deleteNotebook: async id => {
+		const nb = state.notebooks.find(n => n.id === id);
+		const count = state.pages.filter(p => p.notebookId === id).length;
+		if (!confirm(`Delete "${nb.name}" and its ${count} pages (with history)?`)) return;
+		await api(`/api/notebooks/${id}`, { method: 'DELETE' });
+		expanded.delete(id);
+		localStorage.setItem('expanded', JSON.stringify([...expanded]));
+		await loadState(true);
 	},
 	deletePage: async pageId => {
 		if (!confirm('Delete this page and its history?')) return;
