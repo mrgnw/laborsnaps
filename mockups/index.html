@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laborsnaps · ui directions</title>
+<style>
+	* { box-sizing: border-box; margin: 0; }
+	body { background: #141210; color: #E7E2DA; font: 15px/1.6 system-ui, -apple-system, sans-serif; padding: 40px; }
+	h1 { font-size: 22px; margin-bottom: 4px; }
+	.sub { color: #8a837a; font-size: 13px; margin-bottom: 28px; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; }
+	a.card { display: block; color: inherit; text-decoration: none; border: 1px solid #2b2723; border-radius: 12px; overflow: hidden; background: #1c1916; }
+	a.card:hover { border-color: #D9480F; }
+	iframe { width: 200%; height: 560px; border: 0; transform: scale(0.5); transform-origin: 0 0; pointer-events: none; display: block; }
+	.frame { height: 280px; overflow: hidden; background: #fff; }
+	.meta { padding: 10px 14px; display: flex; gap: 8px; align-items: baseline; }
+	.meta .n { color: #D9480F; font-weight: 700; font-size: 13px; }
+	.meta .name { font-weight: 600; }
+	.meta .hint { color: #8a837a; font-size: 12.5px; margin-left: auto; }
+	.refs { margin-top: 36px; color: #8a837a; font-size: 13px; max-width: 720px; }
+	.refs a { color: #b8b0a5; }
+</style>
+</head>
+<body>
+<h1>laborsnaps — 10 ui directions</h1>
+<p class="sub">journal mental model: notebooks → pages (entries) → current snapshot. click a card to open full size.</p>
+<div class="grid" id="g"></div>
+<p class="refs" id="r"></p>
+<script>
+	const mocks = [
+		['m01-journals.html', 'Journal cards', 'Day One / iOS Journal'],
+		['m02-shelf.html', 'Bookshelf', 'Apple Books'],
+		['m03-covergrid.html', 'Cover grid', 'Recime / GoodNotes'],
+		['m04-serif.html', 'Quiet library', 'Fable'],
+		['m05-photogrid.html', 'Dense grid', 'Apple / Google Photos'],
+		['m06-timeline.html', 'What changed', 'Journal / Fabric'],
+		['m07-paper.html', 'On the desk', 'warm analog'],
+		['m08-mono.html', 'Typographic index', 'iA / Things'],
+		['m09-desktop.html', 'Desk view', 'desktop drag-drop'],
+		['m10-wall.html', 'Status wall', 'glanceable dashboard'],
+	];
+	document.getElementById('g').innerHTML = mocks.map(([f, name, hint], i) =>
+		`<a class="card" href="${f}">
+			<div class="frame"><iframe src="${f}" loading="lazy" scrolling="no" tabindex="-1"></iframe></div>
+			<div class="meta"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="name">${name}</span><span class="hint">${hint}</span></div>
+		</a>`).join('');
+	document.getElementById('r').innerHTML = 'pattern references (mobbin): '
+		+ '<a href="https://mobbin.com/screens/fb8d6cde-a349-4b0b-a1d5-4fbbc3fce77f">Apple Books shelf</a> · '
+		+ '<a href="https://mobbin.com/screens/e1cfbb38-b6ec-42f0-bba4-919cb141a4fa">Fable library</a> · '
+		+ '<a href="https://mobbin.com/screens/991f8f02-b970-40f8-9d7f-8881ecf734dd">Recime cookbooks</a> · '
+		+ '<a href="https://mobbin.com/screens/bf356291-cee2-4cbf-9ea4-79be184ab05a">iOS Journal cards</a> · '
+		+ '<a href="https://mobbin.com/screens/b8943b54-3545-408d-9683-5958a00f5ba1">Google Photos grid</a> · '
+		+ '<a href="https://mobbin.com/screens/267187c5-b4a4-4ab1-ae40-f3693a4bf87b">Apple Photos library</a> · '
+		+ '<a href="https://mobbin.com/screens/b9e4b31d-2ab5-4079-8265-bda6c7c1f9d7">Fabric timeline</a>';
+</script>
+</body>
+</html>
