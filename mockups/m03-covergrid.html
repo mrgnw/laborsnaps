@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>laborsnaps · m03 · cover grid</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { background: #e9e9ee; font-family: 'Inter', system-ui, sans-serif; color: #1b1c22; padding: 56px 32px 96px; -webkit-font-smoothing: antialiased; }
+		.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+		.intro { text-align: center; max-width: 760px; margin: 0 auto 52px; }
+		.intro .num { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #8f909d; }
+		.intro h1 { font-size: 27px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 8px; }
+		.intro p { font-size: 14.5px; line-height: 1.5; color: #64656f; }
+		.frames { display: flex; justify-content: center; align-items: flex-start; gap: 60px; flex-wrap: wrap; }
+		.phone { width: 390px; }
+		.frame { position: relative; width: 390px; height: 844px; border-radius: 44px; overflow: hidden; background: #f4f4f7; box-shadow: 0 0 0 10px #101013, 0 0 0 11.5px #3a3a3f, 0 36px 68px -26px rgba(16, 16, 30, .5); }
+		.cap { text-align: center; margin-top: 28px; font-size: 12.5px; font-weight: 600; color: #82838f; }
+		.island { position: absolute; top: 12px; left: 50%; translate: -50%; width: 118px; height: 34px; border-radius: 18px; background: #0c0c0d; z-index: 6; }
+		.statusbar { position: absolute; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 10px 30px 0; z-index: 5; }
+		.statusbar .time { font-size: 15px; font-weight: 600; }
+		.statusbar svg { width: 68px; height: 14px; color: #1b1c22; }
+		.home { position: absolute; bottom: 8px; left: 50%; translate: -50%; width: 134px; height: 5px; border-radius: 3px; background: #111; opacity: .24; z-index: 6; }
+		.screen { height: 100%; padding-top: 54px; overflow: hidden; }
+		.pg { display: block; position: relative; overflow: hidden; color: #4d4335; background-color: #fffdf7; --rule: #eadfc8; --pitch: 10px; background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)); background-position: 0 4px; }
+		.pg svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+		.pp2 { background-color: #fefaef; --rule: #e7dabc; }
+		.pp3 { background-color: #fdfaf3; --rule: #e4decd; }
+		.plain { background-image: none; }
+		.grid { background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)), repeating-linear-gradient(to right, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)); }
+		.ml { background-image: linear-gradient(to right, transparent 0 12px, rgba(199, 93, 72, .4) 12px 13px, transparent 13px), repeating-linear-gradient(to bottom, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)); }
+		.inkb { color: #4a5578; }
+		.fx svg { transform: scaleX(-1); }
+		.up svg { transform: translateY(-10%) scale(1.12); }
+		.big-title { font-size: 30px; font-weight: 800; letter-spacing: -.02em; padding: 16px 20px 12px; }
+		.tray { display: flex; align-items: center; gap: 10px; margin: 0 20px 16px; padding: 11px 14px; background: #fdf1da; border: 1px solid #f0dcb0; border-radius: 14px; text-decoration: none; color: inherit; }
+		.dot { width: 9px; height: 9px; border-radius: 50%; background: #e8930c; flex: none; }
+		.tray .tname { font-size: 14.5px; font-weight: 600; }
+		.count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #e8930c; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+		.tray .fwd { width: 14px; height: 14px; color: #c59a55; margin-left: auto; }
+		.ngrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 2px 20px 120px; }
+		.cover { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: #e0e0e6; box-shadow: 0 1px 2px rgba(20, 20, 40, .08), 0 10px 22px -12px rgba(20, 20, 40, .2); }
+		.cover .pg { --pitch: 8px; }
+		.tmeta { margin-top: 8px; }
+		.tmeta h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+		.tmeta div { font-size: 12.5px; font-weight: 500; color: #85868f; margin-top: 2px; }
+		.ghost { aspect-ratio: 1; border-radius: 16px; border: 1.5px dashed #b9bac8; display: grid; place-content: center; justify-items: center; gap: 9px; color: #8b8c9c; }
+		.ghost svg { width: 26px; height: 26px; }
+		.ghost span { font-size: 12.5px; font-weight: 600; }
+		.fab { position: absolute; bottom: 26px; left: 50%; translate: -50%; width: 64px; height: 64px; border-radius: 50%; border: none; background: #4f5de0; color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 14px 28px -8px rgba(79, 93, 224, .6), 0 2px 6px rgba(79, 93, 224, .35); z-index: 4; }
+		.fab svg { width: 28px; height: 28px; }
+		.nav { display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px; }
+		.icon-btn { background: none; border: none; padding: 4px; color: #5c5d68; cursor: pointer; display: grid; place-items: center; }
+		.icon-btn svg { width: 22px; height: 22px; }
+		.nav-t h1 { font-size: 21px; font-weight: 800; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+		.nav-t span { display: block; font-size: 12.5px; font-weight: 500; color: #85868f; margin-top: 1px; }
+		.pgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 12px; padding: 8px 20px 120px; }
+		.cell .pg { width: 100%; aspect-ratio: 5 / 7; border-radius: 10px; border: 1px solid #e2e2e8; --pitch: 10px; }
+		.cell figcaption { margin-top: 6px; font-size: 12.5px; }
+		.cell b { font-weight: 700; }
+		.cell figcaption span { color: #85868f; font-weight: 500; margin-left: 5px; }
+		.fresh .pg { outline: 2.5px solid #4f5de0; outline-offset: 2.5px; }
+		.fresh figcaption span { color: #4f5de0; font-weight: 700; }
+		.trow { display: flex; align-items: flex-start; gap: 14px; padding: 18px 20px; }
+		.trow + .trow { border-top: 1px solid #e6e6ec; }
+		.shot { text-align: center; flex: none; }
+		.shot > .pg { width: 86px; height: 112px; border-radius: 8px; border: 1px solid rgba(40, 40, 70, .1); box-shadow: 0 5px 12px -4px rgba(20, 20, 40, .3); transform: rotate(-1.2deg); }
+		.shot figcaption { font-size: 11px; font-weight: 600; color: #85868f; margin-top: 7px; }
+		.spread { display: flex; width: 128px; height: 84px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(40, 40, 70, .1); box-shadow: 0 5px 12px -4px rgba(20, 20, 40, .3); transform: rotate(1deg); }
+		.spread .pg { flex: 1; --pitch: 8px; }
+		.spread .pg:first-child { border-right: 1px solid rgba(50, 38, 12, .22); }
+		.act { flex: 1; padding-top: 4px; }
+		.sel { position: relative; display: block; }
+		.sel select { width: 100%; appearance: none; -webkit-appearance: none; border: 1px solid #d8d9e2; border-radius: 10px; padding: 9px 30px 9px 12px; font-family: inherit; font-size: 13px; font-weight: 600; color: #26262e; background: #fff; }
+		.sel::after { content: ""; position: absolute; right: 12px; top: 50%; margin-top: -2px; border: 4.5px solid transparent; border-top-color: #8b8c9c; }
+		.split { display: block; margin-top: 9px; background: none; border: none; padding: 0; font-family: inherit; font-size: 12.5px; font-weight: 600; color: #7a7b8a; text-decoration: underline dotted; cursor: pointer; }
+		.ok { width: 34px; height: 34px; border-radius: 50%; border: none; background: #4f5de0; color: #fff; display: grid; place-items: center; flex: none; margin-top: 5px; cursor: pointer; }
+		.ok svg { width: 16px; height: 16px; }
+		.foot { text-align: center; font-size: 12.5px; font-weight: 500; color: #8b8c9c; margin-top: 28px; padding: 0 40px; }
+	</style>
+</head>
+<body>
+	<svg class="defs" aria-hidden="true">
+		<symbol id="sA" viewBox="0 0 100 140">
+			<path d="M10 21 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 41 c5 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0 s8 -3 12 0"/>
+			<path d="M10 61 c6 -4 9 4 14 0 s9 -4 13 0 s8 4 13 -1 s9 3 13 0 s8 -4 13 1 s8 2 12 -1"/>
+			<path d="M10 81 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1 s9 3 13 -1 s8 3 13 0"/>
+			<path d="M10 101 c5 -3 8 3 13 0 s9 -4 13 1 s8 3 13 -1 s9 3 13 0 M10 121 c6 -4 9 3 14 0 s9 -3 13 1 s8 3 13 -1 s8 2 12 0"/>
+		</symbol>
+		<symbol id="sB" viewBox="0 0 100 140">
+			<path d="M10 27 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 51 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0"/>
+			<path d="M10 75 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1 s9 3 13 -1"/>
+			<path d="M10 99 c5 -3 8 3 13 0 s9 -4 13 1 s8 3 13 -1"/>
+		</symbol>
+		<symbol id="sC" viewBox="0 0 100 140">
+			<path d="M10 29 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0"/>
+			<path d="M10 53 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1"/>
+			<path d="M10 77 c5 -4 8 4 13 0 s8 -3 12 1"/>
+		</symbol>
+		<symbol id="sD" viewBox="0 0 100 140">
+			<path d="M10 23 c6 -5 9 4 14 0 s9 -4 13 1 s7 2 10 0"/>
+			<path d="M10 36 c4 -3 7 2 11 0"/>
+		</symbol>
+		<symbol id="sE" viewBox="0 0 100 140">
+			<path d="M32 52 c8 -26 40 -22 42 2 c2 22 -24 34 -38 20 c-13 -13 -3 -34 16 -33 c14 1 22 12 18 24"/>
+			<path d="M24 96 l10 -12 M32 98 l12 -14 M42 99 l10 -12"/>
+			<path d="M14 118 c8 -4 13 3 20 0 s13 -4 20 1 s13 3 20 -1"/>
+		</symbol>
+		<symbol id="sF" viewBox="0 0 100 140">
+			<path d="M13 25 a2.5 2.5 0 1 0 .1 0 M24 25 c5 -3 8 3 13 0 s9 -3 13 1 s8 2 13 -1 s8 2 12 0"/>
+			<path d="M13 49 a2.5 2.5 0 1 0 .1 0 M24 49 c5 -3 9 3 14 0 s8 3 13 -1 s9 -2 13 1"/>
+			<path d="M13 73 a2.5 2.5 0 1 0 .1 0 M24 73 c5 -4 8 3 13 0 s9 3 13 -1 s8 -3 13 1 s8 2 12 -1"/>
+			<path d="M13 97 a2.5 2.5 0 1 0 .1 0 M24 97 c5 -3 8 3 13 0 s9 -3 13 1"/>
+		</symbol>
+		<symbol id="sG" viewBox="0 0 100 140">
+			<path d="M10 19 c7 -4 11 3 17 0 s11 -3 16 1 s10 2 15 -1 M10 23 c7 -3 11 3 17 0 s11 -3 16 1 s10 2 15 -1"/>
+			<path d="M10 47 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 67 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0"/>
+			<path d="M10 87 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1"/>
+		</symbol>
+		<symbol id="sH" viewBox="0 0 100 140">
+			<path d="M16 26 c9 -3 21 -3 30 -1 c3 6 3 14 1 20 c-10 3 -21 3 -30 1 c-3 -7 -3 -14 -1 -20"/>
+			<path d="M54 36 c7 -1 13 -1 19 0 m-6 -5 l7 5 l-8 5"/>
+			<path d="M14 96 c6 -4 9 3 14 0 s9 -4 13 1 s8 3 13 -1 s9 3 13 0 s8 -4 13 1"/>
+			<path d="M14 116 c5 -3 8 3 13 0 s9 -3 13 1 s8 3 13 -1"/>
+		</symbol>
+		<symbol id="cam" viewBox="0 0 24 24">
+			<path d="M4.6 8.4 c0 -1.05 .85 -1.9 1.9 -1.9 h1.7 c.3 0 .6 -.15 .78 -.4 l.9 -1.3 c.27 -.38 .7 -.6 1.16 -.6 h2.9 c.46 0 .9 .22 1.16 .6 l.9 1.3 c.18 .25 .48 .4 .78 .4 h1.7 c1.05 0 1.9 .85 1.9 1.9 v7.8 c0 1.05 -.85 1.9 -1.9 1.9 H6.5 c-1.05 0 -1.9 -.85 -1.9 -1.9 Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+			<circle cx="12" cy="12.1" r="3.3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+		</symbol>
+		<symbol id="chev" viewBox="0 0 24 24">
+			<path d="M14.5 5.5 L8 12 l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+		</symbol>
+		<symbol id="fwd" viewBox="0 0 24 24">
+			<path d="M9.5 5.5 L16 12 l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+		</symbol>
+		<symbol id="chk" viewBox="0 0 24 24">
+			<path d="M5.5 12.5 l4.3 4.3 L18.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+		</symbol>
+		<symbol id="plus" viewBox="0 0 24 24">
+			<path d="M12 5 v14 M5 12 h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+		</symbol>
+		<symbol id="sbi" viewBox="0 0 68 14">
+			<rect x="1" y="8.5" width="3" height="4.5" rx="1" fill="currentColor"/>
+			<rect x="6" y="6.5" width="3" height="6.5" rx="1" fill="currentColor"/>
+			<rect x="11" y="4" width="3" height="9" rx="1" fill="currentColor"/>
+			<rect x="16" y="1.5" width="3" height="11.5" rx="1" fill="currentColor"/>
+			<path d="M26 6.2 a8.6 8.6 0 0 1 11.4 0 M28.6 9 a5 5 0 0 1 6.2 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+			<circle cx="31.7" cy="11.8" r="1.5" fill="currentColor"/>
+			<rect x="44" y="2" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/>
+			<rect x="45.8" y="3.8" width="12.5" height="6.4" rx="1.6" fill="currentColor"/>
+			<path d="M64.6 5.2 a2.6 2.6 0 0 1 0 3.6" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45" stroke-linecap="round"/>
+		</symbol>
+	</svg>
+	<header class="intro">
+		<div class="num">laborsnaps · mockup 03</div>
+		<h1>Cover grid</h1>
+		<p>Collage covers pack the most page-pixels per screen; inside a notebook, an accent ring points straight at the freshest snapshot — the core question is "what changed".</p>
+	</header>
+	<main class="frames">
+		<section class="phone">
+			<div class="frame">
+				<div class="island"></div>
+				<div class="statusbar"><span class="time">9:41</span><svg viewBox="0 0 68 14"><use href="#sbi"/></svg></div>
+				<div class="screen">
+					<h1 class="big-title">Notebooks</h1>
+					<a class="tray">
+						<span class="dot"></span>
+						<span class="tname">needs sorting</span>
+						<span class="count">2</span>
+						<svg class="fwd" viewBox="0 0 24 24"><use href="#fwd"/></svg>
+					</a>
+					<div class="ngrid">
+						<article>
+							<div class="cover">
+								<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+								<span class="pg pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+								<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+								<span class="pg ml"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+							</div>
+							<div class="tmeta"><h2>field notes</h2><div>12 pages · 2h</div></div>
+						</article>
+						<article>
+							<div class="cover">
+								<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+								<span class="pg inkb fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+								<span class="pg inkb pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+								<span class="pg inkb up"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+							</div>
+							<div class="tmeta"><h2>dream log</h2><div>34 pages · 3d</div></div>
+						</article>
+						<article>
+							<div class="cover">
+								<span class="pg ml"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+								<span class="pg pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+								<span class="pg fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+								<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sD"/></svg></span>
+							</div>
+							<div class="tmeta"><h2>recipes &amp; experiments</h2><div>8 pages · 2w</div></div>
+						</article>
+						<article>
+							<div class="cover">
+								<span class="pg plain"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sE"/></svg></span>
+								<span class="pg grid pp3"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sH"/></svg></span>
+								<span class="pg plain fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sE"/></svg></span>
+								<span class="pg plain"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+							</div>
+							<div class="tmeta"><h2>sketchbook</h2><div>21 pages · 5h</div></div>
+						</article>
+						<article>
+							<div class="ghost">
+								<svg viewBox="0 0 24 24"><use href="#plus"/></svg>
+								<span>new notebook</span>
+							</div>
+						</article>
+					</div>
+				</div>
+				<button class="fab"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></button>
+				<div class="home"></div>
+			</div>
+			<p class="cap">Library</p>
+		</section>
+		<section class="phone">
+			<div class="frame">
+				<div class="island"></div>
+				<div class="statusbar"><span class="time">9:41</span><svg viewBox="0 0 68 14"><use href="#sbi"/></svg></div>
+				<div class="screen">
+					<div class="nav">
+						<button class="icon-btn"><svg viewBox="0 0 24 24"><use href="#chev"/></svg></button>
+						<div class="nav-t"><h1>field notes</h1><span>12 pages · 2h</span></div>
+					</div>
+					<div class="pgrid">
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+							<figcaption><b>p.1</b><span>1d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg ml"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+							<figcaption><b>p.2</b><span>4d</span></figcaption>
+						</figure>
+						<figure class="cell fresh">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+							<figcaption><b>p.3</b><span>2h</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+							<figcaption><b>languages</b><span>4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+							<figcaption><b>p.5</b><span>1d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+							<figcaption><b>p.6</b><span>2w</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sH"/></svg></span>
+							<figcaption><b>p.7</b><span>4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg pp3 fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+							<figcaption><b>p.8</b><span>1d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg up"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+							<figcaption><b>p.9</b><span>2w</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+							<figcaption><b>p.10</b><span>2w</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg pp2 fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+							<figcaption><b>p.11</b><span>4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sD"/></svg></span>
+							<figcaption><b>p.12</b><span>2w</span></figcaption>
+						</figure>
+					</div>
+				</div>
+				<button class="fab"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></button>
+				<div class="home"></div>
+			</div>
+			<p class="cap">Notebook · field notes</p>
+		</section>
+		<section class="phone">
+			<div class="frame">
+				<div class="island"></div>
+				<div class="statusbar"><span class="time">9:41</span><svg viewBox="0 0 68 14"><use href="#sbi"/></svg></div>
+				<div class="screen">
+					<div class="nav">
+						<button class="icon-btn"><svg viewBox="0 0 24 24"><use href="#chev"/></svg></button>
+						<div class="nav-t">
+							<h1>needs sorting <span class="count">2</span></h1>
+							<span>couldn't be placed automatically</span>
+						</div>
+					</div>
+					<div class="trow">
+						<figure class="shot">
+							<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+							<figcaption>20m</figcaption>
+						</figure>
+						<div class="act">
+							<label class="sel">
+								<select>
+									<option selected>update languages</option>
+									<option>add to field notes</option>
+									<option>add to sketchbook</option>
+									<option>add to dream log</option>
+								</select>
+							</label>
+						</div>
+						<button class="ok"><svg viewBox="0 0 24 24"><use href="#chk"/></svg></button>
+					</div>
+					<div class="trow">
+						<figure class="shot">
+							<span class="spread">
+								<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+								<span class="pg inkb pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+							</span>
+							<figcaption>2h</figcaption>
+						</figure>
+						<div class="act">
+							<label class="sel">
+								<select>
+									<option selected>add to dream log</option>
+									<option>update p.33 + p.34</option>
+									<option>add to field notes</option>
+								</select>
+							</label>
+							<button class="split">split spread</button>
+						</div>
+						<button class="ok"><svg viewBox="0 0 24 24"><use href="#chk"/></svg></button>
+					</div>
+					<p class="foot">cleanly matched photos never stop here — they apply on their own</p>
+				</div>
+				<button class="fab"><svg viewBox="0 0 24 24"><use href="#cam"/></svg></button>
+				<div class="home"></div>
+			</div>
+			<p class="cap">Needs sorting</p>
+		</section>
+	</main>
+</body>
+</html>

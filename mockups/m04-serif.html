@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>laborsnaps · m04 · quiet library</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { background: #f1ebdf; font-family: 'Inter', system-ui, sans-serif; color: #241c10; padding: 56px 32px 96px; -webkit-font-smoothing: antialiased; }
+		.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+		.serif { font-family: 'Fraunces', Georgia, serif; }
+		.sc { font-size: 12.5px; font-weight: 600; letter-spacing: .07em; font-variant-caps: all-small-caps; color: #8d8171; }
+		.intro { text-align: center; max-width: 760px; margin: 0 auto 52px; }
+		.intro .num { font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #a2937c; }
+		.intro h1 { font-family: 'Fraunces', Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: -.01em; margin: 8px 0 8px; }
+		.intro p { font-size: 14.5px; line-height: 1.5; color: #6f6656; }
+		.frames { display: flex; justify-content: center; align-items: flex-start; gap: 60px; flex-wrap: wrap; }
+		.phone { width: 390px; }
+		.frame { position: relative; width: 390px; height: 844px; border-radius: 44px; overflow: hidden; background: #fbf8f1; box-shadow: 0 0 0 10px #101013, 0 0 0 11.5px #3a3a3f, 0 36px 68px -26px rgba(50, 36, 10, .5); }
+		.cap { text-align: center; margin-top: 28px; font-size: 12.5px; font-weight: 600; color: #92876f; }
+		.island { position: absolute; top: 12px; left: 50%; translate: -50%; width: 118px; height: 34px; border-radius: 18px; background: #0c0c0d; z-index: 6; }
+		.statusbar { position: absolute; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 10px 30px 0; z-index: 5; }
+		.statusbar .time { font-size: 15px; font-weight: 600; }
+		.statusbar svg { width: 68px; height: 14px; color: #241c10; }
+		.home { position: absolute; bottom: 8px; left: 50%; translate: -50%; width: 134px; height: 5px; border-radius: 3px; background: #111; opacity: .24; z-index: 6; }
+		.screen { height: 100%; padding-top: 54px; overflow: hidden; }
+		.pg { display: block; position: relative; overflow: hidden; color: #4d4335; background-color: #fffdf7; --rule: #eadfc8; --pitch: 10px; background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)); background-position: 0 4px; }
+		.pg svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+		.pp2 { background-color: #fefaef; --rule: #e7dabc; }
+		.pp3 { background-color: #fdfaf3; --rule: #e4decd; }
+		.plain { background-image: none; }
+		.ml { background-image: linear-gradient(to right, transparent 0 12px, rgba(199, 93, 72, .4) 12px 13px, transparent 13px), repeating-linear-gradient(to bottom, transparent 0 calc(var(--pitch) - 1px), var(--rule) calc(var(--pitch) - 1px) var(--pitch)); }
+		.inkb { color: #4a5578; }
+		.fx svg { transform: scaleX(-1); }
+		.up svg { transform: translateY(-10%) scale(1.12); }
+		.head { display: flex; align-items: center; justify-content: space-between; padding: 26px 22px 10px; }
+		.head h1 { font-family: 'Fraunces', Georgia, serif; font-size: 37px; font-weight: 600; letter-spacing: -.015em; }
+		.pill { display: inline-flex; align-items: center; gap: 8px; background: #d9480f; color: #fff; border: none; border-radius: 999px; padding: 10px 17px; font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: .01em; cursor: pointer; box-shadow: 0 10px 20px -8px rgba(217, 72, 15, .55); }
+		.pill svg { width: 17px; height: 17px; }
+		.trayrow { display: flex; align-items: center; gap: 10px; margin: 12px 22px 0; padding: 13px 2px; border-top: 1px solid #e9e0cd; border-bottom: 1px solid #e9e0cd; text-decoration: none; color: inherit; }
+		.adot { width: 8px; height: 8px; border-radius: 50%; background: #e8930c; flex: none; display: inline-block; }
+		.trayrow .tl { color: #241c10; font-size: 13.5px; }
+		.tcount { font-size: 13.5px; font-weight: 700; color: #b06e08; }
+		.trayrow .fwd { width: 13px; height: 13px; color: #c3b394; margin-left: auto; }
+		.nrow { display: flex; align-items: center; gap: 17px; margin: 0 22px; padding: 20px 2px; border-bottom: 1px solid #e9e0cd; }
+		.nrow .pg { width: 54px; height: 70px; border-radius: 6px; border: 1px solid #e6dcc6; flex: none; --pitch: 9px; box-shadow: 0 3px 6px -2px rgba(90, 66, 20, .18); }
+		.nname { font-family: 'Fraunces', Georgia, serif; font-size: 21.5px; font-weight: 500; letter-spacing: -.005em; display: flex; align-items: center; gap: 9px; }
+		.nrow .sc { display: block; margin-top: 4px; }
+		.nav { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 0; }
+		.icon-btn { background: none; border: none; padding: 4px; color: #8d8171; cursor: pointer; display: grid; place-items: center; }
+		.icon-btn svg { width: 22px; height: 22px; }
+		.dtitle { padding: 8px 22px 0; }
+		.dtitle h1 { font-family: 'Fraunces', Georgia, serif; font-size: 31px; font-weight: 600; letter-spacing: -.012em; }
+		.dtitle .sc { display: block; margin-top: 3px; }
+		.pgrid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 16px; padding: 18px 22px 60px; }
+		.cell .pg { width: 100%; aspect-ratio: 5 / 7; border-radius: 8px; border: 1px solid #e6dcc6; --pitch: 16px; box-shadow: 0 6px 14px -8px rgba(90, 66, 20, .22); }
+		.cell .pg svg { stroke-width: 1.7; }
+		.cell figcaption { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
+		.pid { font-family: 'Fraunces', Georgia, serif; font-size: 16.5px; font-weight: 500; }
+	</style>
+</head>
+<body>
+	<svg class="defs" aria-hidden="true">
+		<symbol id="sA" viewBox="0 0 100 140">
+			<path d="M10 21 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 41 c5 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0 s8 -3 12 0"/>
+			<path d="M10 61 c6 -4 9 4 14 0 s9 -4 13 0 s8 4 13 -1 s9 3 13 0 s8 -4 13 1 s8 2 12 -1"/>
+			<path d="M10 81 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1 s9 3 13 -1 s8 3 13 0"/>
+			<path d="M10 101 c5 -3 8 3 13 0 s9 -4 13 1 s8 3 13 -1 s9 3 13 0 M10 121 c6 -4 9 3 14 0 s9 -3 13 1 s8 3 13 -1 s8 2 12 0"/>
+		</symbol>
+		<symbol id="sB" viewBox="0 0 100 140">
+			<path d="M10 27 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 51 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0"/>
+			<path d="M10 75 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1 s9 3 13 -1"/>
+			<path d="M10 99 c5 -3 8 3 13 0 s9 -4 13 1 s8 3 13 -1"/>
+		</symbol>
+		<symbol id="sC" viewBox="0 0 100 140">
+			<path d="M10 29 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0"/>
+			<path d="M10 53 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1"/>
+			<path d="M10 77 c5 -4 8 4 13 0 s8 -3 12 1"/>
+		</symbol>
+		<symbol id="sD" viewBox="0 0 100 140">
+			<path d="M10 23 c6 -5 9 4 14 0 s9 -4 13 1 s7 2 10 0"/>
+			<path d="M10 36 c4 -3 7 2 11 0"/>
+		</symbol>
+		<symbol id="sE" viewBox="0 0 100 140">
+			<path d="M32 52 c8 -26 40 -22 42 2 c2 22 -24 34 -38 20 c-13 -13 -3 -34 16 -33 c14 1 22 12 18 24"/>
+			<path d="M24 96 l10 -12 M32 98 l12 -14 M42 99 l10 -12"/>
+			<path d="M14 118 c8 -4 13 3 20 0 s13 -4 20 1 s13 3 20 -1"/>
+		</symbol>
+		<symbol id="sF" viewBox="0 0 100 140">
+			<path d="M13 25 a2.5 2.5 0 1 0 .1 0 M24 25 c5 -3 8 3 13 0 s9 -3 13 1 s8 2 13 -1 s8 2 12 0"/>
+			<path d="M13 49 a2.5 2.5 0 1 0 .1 0 M24 49 c5 -3 9 3 14 0 s8 3 13 -1 s9 -2 13 1"/>
+			<path d="M13 73 a2.5 2.5 0 1 0 .1 0 M24 73 c5 -4 8 3 13 0 s9 3 13 -1 s8 -3 13 1 s8 2 12 -1"/>
+			<path d="M13 97 a2.5 2.5 0 1 0 .1 0 M24 97 c5 -3 8 3 13 0 s9 -3 13 1"/>
+		</symbol>
+		<symbol id="sG" viewBox="0 0 100 140">
+			<path d="M10 19 c7 -4 11 3 17 0 s11 -3 16 1 s10 2 15 -1 M10 23 c7 -3 11 3 17 0 s11 -3 16 1 s10 2 15 -1"/>
+			<path d="M10 47 c5 -4 8 3 13 0 s8 -4 13 1 s9 3 13 -1 s8 3 13 0 s9 -4 13 0 s8 3 13 0"/>
+			<path d="M10 67 c6 -3 9 3 14 0 s8 3 13 -1 s9 -3 13 1 s8 3 13 -1 s9 3 13 0"/>
+			<path d="M10 87 c5 -4 8 3 13 0 s9 3 13 -1 s8 -4 13 1"/>
+		</symbol>
+		<symbol id="sH" viewBox="0 0 100 140">
+			<path d="M16 26 c9 -3 21 -3 30 -1 c3 6 3 14 1 20 c-10 3 -21 3 -30 1 c-3 -7 -3 -14 -1 -20"/>
+			<path d="M54 36 c7 -1 13 -1 19 0 m-6 -5 l7 5 l-8 5"/>
+			<path d="M14 96 c6 -4 9 3 14 0 s9 -4 13 1 s8 3 13 -1 s9 3 13 0 s8 -4 13 1"/>
+			<path d="M14 116 c5 -3 8 3 13 0 s9 -3 13 1 s8 3 13 -1"/>
+		</symbol>
+		<symbol id="cam" viewBox="0 0 24 24">
+			<path d="M4.6 8.4 c0 -1.05 .85 -1.9 1.9 -1.9 h1.7 c.3 0 .6 -.15 .78 -.4 l.9 -1.3 c.27 -.38 .7 -.6 1.16 -.6 h2.9 c.46 0 .9 .22 1.16 .6 l.9 1.3 c.18 .25 .48 .4 .78 .4 h1.7 c1.05 0 1.9 .85 1.9 1.9 v7.8 c0 1.05 -.85 1.9 -1.9 1.9 H6.5 c-1.05 0 -1.9 -.85 -1.9 -1.9 Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+			<circle cx="12" cy="12.1" r="3.3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+		</symbol>
+		<symbol id="chev" viewBox="0 0 24 24">
+			<path d="M14.5 5.5 L8 12 l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+		</symbol>
+		<symbol id="fwd" viewBox="0 0 24 24">
+			<path d="M9.5 5.5 L16 12 l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+		</symbol>
+		<symbol id="sbi" viewBox="0 0 68 14">
+			<rect x="1" y="8.5" width="3" height="4.5" rx="1" fill="currentColor"/>
+			<rect x="6" y="6.5" width="3" height="6.5" rx="1" fill="currentColor"/>
+			<rect x="11" y="4" width="3" height="9" rx="1" fill="currentColor"/>
+			<rect x="16" y="1.5" width="3" height="11.5" rx="1" fill="currentColor"/>
+			<path d="M26 6.2 a8.6 8.6 0 0 1 11.4 0 M28.6 9 a5 5 0 0 1 6.2 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+			<circle cx="31.7" cy="11.8" r="1.5" fill="currentColor"/>
+			<rect x="44" y="2" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/>
+			<rect x="45.8" y="3.8" width="12.5" height="6.4" rx="1.6" fill="currentColor"/>
+			<path d="M64.6 5.2 a2.6 2.6 0 0 1 0 3.6" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45" stroke-linecap="round"/>
+		</symbol>
+	</svg>
+	<header class="intro">
+		<div class="num">laborsnaps · mockup 04</div>
+		<h1>Quiet library</h1>
+		<p>An evolution of the current Fraunces warmth — type and hairlines do the chrome's job, and the camera pill stays the only loud thing on screen.</p>
+	</header>
+	<main class="frames">
+		<section class="phone">
+			<div class="frame">
+				<div class="island"></div>
+				<div class="statusbar"><span class="time">9:41</span><svg viewBox="0 0 68 14"><use href="#sbi"/></svg></div>
+				<div class="screen">
+					<div class="head">
+						<h1>Notebooks</h1>
+						<button class="pill"><svg viewBox="0 0 24 24"><use href="#cam"/></svg>capture</button>
+					</div>
+					<a class="trayrow">
+						<span class="adot"></span>
+						<span class="sc tl">needs sorting</span>
+						<span class="tcount">2</span>
+						<svg class="fwd" viewBox="0 0 24 24"><use href="#fwd"/></svg>
+					</a>
+					<div class="nrow">
+						<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+						<div>
+							<div class="nname">field notes</div>
+							<span class="sc">12 pages · 2h</span>
+						</div>
+					</div>
+					<div class="nrow">
+						<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+						<div>
+							<div class="nname">dream log</div>
+							<span class="sc">34 pages · 3d</span>
+						</div>
+					</div>
+					<div class="nrow">
+						<span class="pg ml"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+						<div>
+							<div class="nname">recipes &amp; experiments</div>
+							<span class="sc">8 pages · 2w</span>
+						</div>
+					</div>
+					<div class="nrow">
+						<span class="pg plain"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sE"/></svg></span>
+						<div>
+							<div class="nname">sketchbook <span class="adot"></span></div>
+							<span class="sc">21 pages · 5h</span>
+						</div>
+					</div>
+				</div>
+				<div class="home"></div>
+			</div>
+			<p class="cap">Library</p>
+		</section>
+		<section class="phone">
+			<div class="frame">
+				<div class="island"></div>
+				<div class="statusbar"><span class="time">9:41</span><svg viewBox="0 0 68 14"><use href="#sbi"/></svg></div>
+				<div class="screen">
+					<div class="nav">
+						<button class="icon-btn"><svg viewBox="0 0 24 24"><use href="#chev"/></svg></button>
+						<button class="pill"><svg viewBox="0 0 24 24"><use href="#cam"/></svg>capture</button>
+					</div>
+					<div class="dtitle">
+						<h1>field notes</h1>
+						<span class="sc">12 pages · 2h</span>
+					</div>
+					<div class="pgrid2">
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+							<figcaption><span class="pid">p.1</span><span class="sc">1d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg ml"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+							<figcaption><span class="pid">p.2</span><span class="sc">4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sG"/></svg></span>
+							<figcaption><span class="pid">p.3</span><span class="sc">2h</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg inkb"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sB"/></svg></span>
+							<figcaption><span class="pid">languages</span><span class="sc">4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg pp2"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sC"/></svg></span>
+							<figcaption><span class="pid">p.5</span><span class="sc">1d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sA"/></svg></span>
+							<figcaption><span class="pid">p.6</span><span class="sc">2w</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sH"/></svg></span>
+							<figcaption><span class="pid">p.7</span><span class="sc">4d</span></figcaption>
+						</figure>
+						<figure class="cell">
+							<span class="pg pp3 fx"><svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMin slice"><use href="#sF"/></svg></span>
+							<figcaption><span class="pid">p.8</span><span class="sc">1d</span></figcaption>
+						</figure>
+					</div>
+				</div>
+				<div class="home"></div>
+			</div>
+			<p class="cap">Notebook · field notes</p>
+		</section>
+	</main>
+</body>
+</html>
