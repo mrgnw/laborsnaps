@@ -67,16 +67,18 @@ Matching (calibrated on `samples/` — 29 real iPhone photos, two notebooks; see
 
 **Capture is fire-and-forget** (decided 2026-08-21: recognition can be eventually consistent; quick snapshot is the priority). Photos land in an IndexedDB inbox instantly; matching runs in the background; confident results auto-apply (updates AND new-page appends — page history + per-snap "restore" make mistakes recoverable); only unsure matches wait in a "needs sorting" tray. Inbox survives reload and resumes processing.
 
-**Spread support — layout inferred per photo** (2026-08-22: sessions freely mix singles and spreads, and a page captured single can later arrive inside a spread and vice versa). The worker matches the whole photo *and* both halves against the library, then decides:
+**No capture mode anywhere — layout decided per photo, after upload** (2026-08-22: sessions freely mix singles and spreads; a page captured single can later arrive inside a spread and vice versa; nothing is declared before shooting). The worker matches the whole photo *and* both halves against the library, then decides:
 
 - whole photo matches a page → project that page's corners back into the photo (via the homography): extent ≥0.65 of the long axis = single, less = spread (the page fills only one half).
 - both halves match different pages = spread; same page = single.
 - one half matches and the stored page projects ≥1.3× beyond the half = single (half-crop of one page); contained = spread.
-- nothing matches (brand-new content) → fall back to the sticky capture-mode select, which is now *only* that: "new photos: singles / spreads".
+- nothing matches (brand-new content) → append as a single page, keeping capture fire-and-forget; the page view's **"split into two pages"** redefines it afterwards (splits the current snap, inserts the second page after it).
 
-Spreads split along the long axis (pages photographed stacked, spine horizontal), each half matched independently. Tray "split spread" / "merge halves" send `force-spread` / `force-single` so an explicit choice bypasses inference. Irreducible case: brand-new content can't be layout-inferred from matching — the fallback select covers it.
+Spreads split along the long axis (pages photographed stacked, spine horizontal), each half matched independently. Tray "split spread" / "merge halves" send `force-spread` / `force-single` so an explicit choice bypasses inference. Guard: a photo whose matched page projects ≥1.5× beyond the frame on either axis (i.e. it shows one member of a spread stored combined) goes to the sorting tray instead of silently overwriting the combined page.
+
+Content-based layout guessing for brand-new photos was tried and failed: ink-profile gutter detection (`analysis/layout_guess.py`) gets 56/87 on real samples — the spine reads as ink (shadow), and valley/peak/balance distributions fully overlap between spreads and single halves.
 
 Notes:
 - HEIC decodes only in Safari; use JPEG elsewhere.
 - Automation gotcha: opencv.js is an emscripten self-resolving thenable — `await cv` hangs forever; and its 10MB script kills Playwright/CDP observation, so e2e reports via fetch pings to the server log.
-- Skipped for now: identifier OCR (per-page identifier is editable text), camera capture, perspective crop, layout inference for brand-new content (would need gutter/ink-gap heuristics; fallback select covers it).
+- Skipped for now: identifier OCR (per-page identifier is editable text), camera capture, perspective crop, merge-two-pages-into-one after apply (tray "merge halves" covers pre-apply; rare otherwise).
