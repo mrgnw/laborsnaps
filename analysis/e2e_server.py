@@ -42,11 +42,16 @@ try:
 		except Exception:
 			time.sleep(1)
 
-	def upload(names, mode, folder='samples'):
+	def upload(names, folder='samples'):
 		files = [
 			('files', (f'{n}.jpeg', (ROOT / folder / f'{n}.jpeg').read_bytes(), 'image/jpeg')) for n in names
 		]
-		httpx.post(f'{BASE}/api/snaps', files=files, data={'mode': mode}, timeout=60).raise_for_status()
+		httpx.post(f'{BASE}/api/snaps', files=files, timeout=60).raise_for_status()
+
+	def upload_bytes(name, data):
+		httpx.post(
+			f'{BASE}/api/snaps', files=[('files', (name, data, 'image/jpeg'))], timeout=60
+		).raise_for_status()
 
 	def drain(timeout=300):
 		deadline = time.time() + timeout
@@ -61,19 +66,29 @@ try:
 		by_ident = {p['identifier']: len(p['snaps']) for p in s['pages']}
 		return [by_ident.get(i, 0) for i in idents]
 
-	upload(['IMG_6924', 'IMG_6928', 'IMG_6942', 'IMG_6947', 'IMG_6948', 'IMG_6951'], 'single')
+	upload(['IMG_6924', 'IMG_6928', 'IMG_6942', 'IMG_6947', 'IMG_6948', 'IMG_6951'])
 	s = drain()
 	check(
-		'6 distinct pages appended',
+		'6 new photos auto-append, nothing to declare',
 		len(s['pages']) == 6 and not s['inbox'],
 		f'pages={len(s["pages"])} inbox={len(s["inbox"])}',
 	)
 
-	upload(['IMG_6923'], 'spread')
+	upload(['IMG_6923'])
 	s = drain()
-	check('spread split into 2 pages', len(s['pages']) == 8 and not s['inbox'], f'pages={len(s["pages"])}')
+	check(
+		'new photo appends as one page', len(s['pages']) == 7 and not s['inbox'], f'pages={len(s["pages"])}'
+	)
+	combined = next(p for p in s['pages'] if p['identifier'] == 'p.7')
+	httpx.post(f'{BASE}/api/pages/{combined["id"]}/split').raise_for_status()
+	s = httpx.get(f'{BASE}/api/state').json()
+	check(
+		'split-after-upload turns it into two pages',
+		len(s['pages']) == 8 and snaps_of(s, ['p.7', 'p.8']) == [2, 1],
+		f'pages={len(s["pages"])} snaps={snaps_of(s, ["p.7", "p.8"])}',
+	)
 
-	upload(['IMG_6924', 'IMG_6947', 'IMG_6951'], 'single', folder='/tmp/lsn_warped')
+	upload(['IMG_6924', 'IMG_6947', 'IMG_6951'], folder='/tmp/lsn_warped')
 	s = drain()
 	check(
 		'warped re-shots update right pages',
@@ -81,11 +96,11 @@ try:
 		f'snaps={snaps_of(s, ["p.1", "p.4", "p.6"])} pages={len(s["pages"])} inbox={len(s["inbox"])}',
 	)
 
-	upload(['IMG_6923'], 'single', folder='/tmp/lsn_warped')
+	upload(['IMG_6923'], folder='/tmp/lsn_warped')
 	s = drain()
 	check(
-		'warped spread uploaded as single still updates both halves',
-		snaps_of(s, ['p.7', 'p.8']) == [2, 2] and len(s['pages']) == 8,
+		'warped spread re-shot updates both split pages',
+		snaps_of(s, ['p.7', 'p.8']) == [3, 2] and len(s['pages']) == 8,
 		f'snaps={snaps_of(s, ["p.7", "p.8"])} pages={len(s["pages"])}',
 	)
 
@@ -113,25 +128,35 @@ try:
 	stack.paste(b, (0, a.height))
 	buf = io.BytesIO()
 	stack.save(buf, 'JPEG')
-	httpx.post(
-		f'{BASE}/api/snaps',
-		files=[('files', ('stacked.jpeg', buf.getvalue(), 'image/jpeg'))],
-		data={'mode': 'single'},
-		timeout=60,
-	).raise_for_status()
+	upload_bytes('stacked.jpeg', buf.getvalue())
 	s = drain()
 	check(
-		'mixed: two known singles stacked as spread, uploaded as single, update both',
+		'mixed: two known singles arriving stacked as a spread update both',
 		snaps_of(s, ['languages', 'p.4']) == [4, 3] and len(s['pages']) == 8,
 		f'snaps={snaps_of(s, ["languages", "p.4"])} pages={len(s["pages"])}',
 	)
 
-	upload(['IMG_6947'], 'spread', folder='/tmp/lsn_warped')
+	upload(['IMG_6947'], folder='/tmp/lsn_warped')
 	s = drain()
 	check(
-		'mixed: known single uploaded as spread stays one page',
+		'mixed: known single re-shot stays one page',
 		snaps_of(s, ['p.4']) == [4] and len(s['pages']) == 8,
 		f'snaps={snaps_of(s, ["p.4"])} pages={len(s["pages"])}',
+	)
+
+	from PIL import ImageOps
+
+	full = ImageOps.exif_transpose(Image.open(ROOT / 'samples' / 'IMG_6924.jpeg'))
+	half = full.crop((0, 0, full.width, full.height // 2))
+	buf = io.BytesIO()
+	half.save(buf, 'JPEG')
+	upload_bytes('half_of_combined.jpeg', buf.getvalue())
+	s = drain()
+	row = next((x for x in s['inbox'] if x['status'] == 'unsure'), None)
+	check(
+		'photo of one member of a combined page goes to sorting, not silent overwrite',
+		row is not None and len(s['pages']) == 8 and snaps_of(s, ['languages']) == [4],
+		f'inbox={[(x["status"]) for x in s["inbox"]]} snaps={snaps_of(s, ["languages"])}',
 	)
 
 	with sync_playwright() as pw:

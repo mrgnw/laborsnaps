@@ -120,7 +120,6 @@ async function importFiles(files) {
 	if (!list.length) return;
 	const fd = new FormData();
 	list.forEach(f => fd.append('files', f));
-	fd.append('mode', localStorage.getItem('captureMode') || 'single');
 	if (state.notebookId) fd.append('notebook_id', state.notebookId);
 	setStatus(`uploading ${list.length}…`);
 	await fetch('/api/snaps', { method: 'POST', body: fd });
@@ -152,13 +151,8 @@ function render() {
 	$('#app').innerHTML = views[state.view]();
 }
 function snapToolbar() {
-	const mode = localStorage.getItem('captureMode') || 'single';
 	const unsure = state.inbox.filter(x => x.status === 'unsure').length;
-	return `<select onchange="ui.setMode(this.value)" title="only used for photos that match nothing — known pages are detected automatically, mix freely">
-			<option value="single" ${mode === 'single' ? 'selected' : ''}>new photos: singles</option>
-			<option value="spread" ${mode === 'spread' ? 'selected' : ''}>new photos: spreads</option>
-		</select>
-		<button onclick="ui.pick()">📷 Snap photos</button>
+	return `<button onclick="ui.pick()">📷 Snap photos</button>
 		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
 }
 function renderLibrary() {
@@ -230,7 +224,7 @@ function dropZone() {
 		ondragover="event.preventDefault(); this.classList.add('over')"
 		ondragleave="this.classList.remove('over')"
 		ondrop="event.preventDefault(); this.classList.remove('over'); ui.drop(event)">
-		drop page photos here (or click) — singles and spreads can mix; matched anywhere, across all notebooks
+		drop page photos here (or click) — singles and spreads, any mix, no setup; matched across all notebooks
 	</div>`;
 }
 function renderPageOverlay(pageId) {
@@ -244,7 +238,8 @@ function renderPageOverlay(pageId) {
 		<div class="row-top">
 			<input type="text" value="${esc(p.identifier)}" onchange="ui.setIdentifier(${p.id}, this.value)">
 			<span class="hint">${esc(nbName(p.notebookId))} · snapped ${fmtAgo(p.snaps[0].at)} ago</span>
-			<button class="quiet" style="margin-left:auto" onclick="ui.deletePage(${p.id})">delete</button>
+			<button class="quiet" style="margin-left:auto" onclick="ui.splitPage(${p.id})">split into two pages</button>
+			<button class="quiet" onclick="ui.deletePage(${p.id})">delete</button>
 			<button class="quiet" onclick="ui.closeOverlay()">✕</button>
 		</div>
 		<img class="big" src="${img(p.snaps[0].file)}">
@@ -260,7 +255,6 @@ const ui = {
 	openNotebook: id => { state.notebookId = id; state.view = 'notebook'; render(); },
 	openPage: id => renderPageOverlay(id),
 	closeOverlay: () => { $('#overlay').hidden = true; },
-	setMode: v => localStorage.setItem('captureMode', v),
 	addNotebook: async () => {
 		const name = $('#nbname').value.trim();
 		if (!name) return;
@@ -299,6 +293,11 @@ const ui = {
 	setIdentifier: async (pageId, val) => {
 		if (!val.trim()) return;
 		await api(`/api/pages/${pageId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: val.trim() }) });
+		await loadState(true);
+	},
+	splitPage: async pageId => {
+		await post(`/api/pages/${pageId}/split`, {});
+		ui.closeOverlay();
 		await loadState(true);
 	},
 	restore: async (pageId, at) => {

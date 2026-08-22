@@ -39,6 +39,7 @@ MATCH = {
 	'hull': 120 * 120,
 	'span_single': 0.65,
 	'span_beyond': 1.3,
+	'span_overfull': 1.5,
 }
 
 
@@ -135,8 +136,11 @@ def project_span(H, stored_shape, query_shape, axis):
 		pts = cv2.perspectiveTransform(corners, np.linalg.inv(H)).reshape(-1, 2)
 	except np.linalg.LinAlgError:
 		return None
-	vals = pts[:, 1] if axis == 0 else pts[:, 0]
-	return [float(vals.min()) / query_shape[axis], float(vals.max()) / query_shape[axis]]
+	spans = []
+	for ax in (axis, 1 - axis):
+		vals = pts[:, 1] if ax == 0 else pts[:, 0]
+		spans.append([float(vals.min()) / query_shape[ax], float(vals.max()) / query_shape[ax]])
+	return spans
 
 
 def analyze(gray, notebook_id):
@@ -162,10 +166,12 @@ def analyze(gray, notebook_id):
 		d = {'mode': 'update', 'pageId': best['pageId'], 'flag': 'warn'}
 	else:
 		d = {'mode': 'new', 'notebookId': notebook_id, 'flag': 'new'}
-	span = None
+	span = cross = None
 	if d['mode'] == 'update' and best['pageId'] in geom:
-		span = project_span(*geom[best['pageId']], gray.shape, axis)
-	return {**d, 'candidates': cands[:3], 'span': span}
+		spans = project_span(*geom[best['pageId']], gray.shape, axis)
+		if spans:
+			span, cross = spans
+	return {**d, 'candidates': cands[:3], 'span': span, 'cross': cross}
 
 
 # ---------- ingest / apply ----------
@@ -230,7 +236,7 @@ def halves_of(gray):
 	return (gray[: h // 2], gray[h // 2 :]) if h >= w else (gray[:, : w // 2], gray[:, w // 2 :])
 
 
-def layout(wa, aa, ab, fallback):
+def layout(wa, aa, ab):
 	if wa['mode'] == 'update' and wa['span']:
 		lo, hi = max(wa['span'][0], 0.0), min(wa['span'][1], 1.0)
 		return 'single' if hi - lo >= MATCH['span_single'] else 'spread'
@@ -242,7 +248,7 @@ def layout(wa, aa, ab, fallback):
 		if h['span'] and h['span'][1] - h['span'][0] >= MATCH['span_beyond']:
 			return 'single'
 		return 'spread'
-	return fallback
+	return None
 
 
 def interpret(row):
@@ -251,14 +257,20 @@ def interpret(row):
 		return [{'file': row['file'], 'name': row['name'], **analyze(gray_of(row['file']), nb)}]
 	if mode == 'force-spread':
 		return [{**u, **analyze(gray_of(u['file']), nb)} for u in split_file(row['file'], row['name'])]
-	# single/spread are only fallbacks for unmatched photos — layout is inferred
-	# per photo, so sessions can freely mix singles and spreads
+	# layout is inferred per photo — sessions freely mix singles and spreads.
+	# unmatched new content appends as a single page; the page view offers
+	# "split into two pages" to redefine it afterwards.
 	gray = gray_of(row['file'])
 	wa = analyze(gray, nb)
 	ga, gb = halves_of(gray)
 	aa, ab = analyze(ga, nb), analyze(gb, nb)
-	if layout(wa, aa, ab, mode) != 'spread':
+	if (layout(wa, aa, ab) or 'single') != 'spread':
 		one = wa if wa['mode'] == 'update' else next((h for h in (aa, ab) if h['mode'] == 'update'), wa)
+		overfull = any(sp and sp[1] - sp[0] >= MATCH['span_overfull'] for sp in (wa['span'], wa.get('cross')))
+		if one is wa and overfull:
+			# photo covers only part of the stored page — that page is probably a
+			# spread stored combined; ask instead of silently overwriting it
+			one = {**one, 'flag': 'warn'}
 		return [{'file': row['file'], 'name': row['name'], **one}]
 	units = split_file(row['file'], row['name'])
 	props = [{**units[0], **aa}, {**units[1], **ab}]
@@ -334,9 +346,7 @@ def add_notebook(body: dict = Body(...)):
 
 
 @app.post('/api/snaps')
-def upload(
-	files: list[UploadFile] = File(...), mode: str = Form('single'), notebook_id: int | None = Form(None)
-):
+def upload(files: list[UploadFile] = File(...), notebook_id: int | None = Form(None)):
 	nb = default_notebook(notebook_id)
 	n = 0
 	with db() as c:
@@ -348,7 +358,7 @@ def upload(
 				continue
 			c.execute(
 				'INSERT INTO inbox(file, name, mode, notebook_id, status, at) VALUES (?, ?, ?, ?, ?, ?)',
-				(fname, f.filename or fname, mode, nb, 'pending', time.time()),
+				(fname, f.filename or fname, 'auto', nb, 'pending', time.time()),
 			)
 			n += 1
 	wake.set()
@@ -378,6 +388,33 @@ def resolve(iid: int, body: dict = Body(...)):
 	with db() as c:
 		c.execute('DELETE FROM inbox WHERE id = ?', (iid,))
 	return {'ok': True}
+
+
+@app.post('/api/pages/{pid}/split')
+def split_page(pid: int):
+	with db() as c:
+		row = c.execute(
+			"""SELECT p.notebook_id, p.seq, s.file FROM pages p JOIN snaps s ON s.page_id = p.id
+			WHERE p.id = ? ORDER BY s.at DESC LIMIT 1""",
+			(pid,),
+		).fetchone()
+	if not row:
+		return {'ok': False}
+	units = split_file(row['file'], f'page{pid}')
+	now = time.time()
+	with db() as c:
+		c.execute('INSERT INTO snaps(page_id, file, at) VALUES (?, ?, ?)', (pid, units[0]['file'], now))
+		c.execute(
+			'UPDATE pages SET seq = seq + 1 WHERE notebook_id = ? AND seq > ?',
+			(row['notebook_id'], row['seq']),
+		)
+		npid = c.execute(
+			'INSERT INTO pages(notebook_id, seq, identifier) VALUES (?, ?, ?)',
+			(row['notebook_id'], row['seq'] + 1, f'p.{row["seq"] + 1}'),
+		).lastrowid
+		c.execute('INSERT INTO snaps(page_id, file, at) VALUES (?, ?, ?)', (npid, units[1]['file'], now))
+	feat_cache.pop(pid, None)
+	return {'ok': True, 'newPageId': npid}
 
 
 @app.post('/api/pages/{pid}/restore')
