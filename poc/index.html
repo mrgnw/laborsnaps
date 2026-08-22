@@ -36,19 +36,30 @@
 	h2 { font-family: var(--display); font-size: 26px; margin-bottom: 14px; }
 	.hint { color: var(--muted); font-size: 13.5px; }
 	.toolbar { display: flex; gap: 10px; align-items: center; margin: 4px 0 14px; flex-wrap: wrap; }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
-	.sec {
-		grid-column: 1 / -1; position: sticky; top: 0; z-index: 2; background: var(--bg);
-		display: flex; align-items: baseline; gap: 8px; padding: 12px 0 4px; cursor: pointer;
-		border-bottom: 1px solid var(--line);
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 14px 12px; }
+	.stack { position: relative; aspect-ratio: 3/4; cursor: pointer; }
+	.stack .ply {
+		position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+		border-radius: 6px; border: 1px solid var(--line); background: var(--paper);
 	}
-	.sec .tri { color: var(--muted); font-size: 11px; transition: transform 0.12s; display: inline-block; }
-	.sec.closed .tri { transform: rotate(-90deg); }
-	.sec .name { font-family: var(--display); font-size: 19px; font-weight: 600; }
-	.sec .meta { color: var(--muted); font-size: 12.5px; }
-	.sec.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
-	.sec.addrow { cursor: default; border-bottom: 0; gap: 6px; }
-	.sec.addrow input { padding: 5px 9px; font-size: 13px; }
+	.stack .ply.p1 { transform: rotate(2.5deg) translate(3px, -2px); }
+	.stack .ply.p2 { transform: rotate(-2.2deg) translate(-3px, 2px); }
+	.stack .label {
+		position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 8px 7px;
+		border-radius: 0 0 6px 6px; color: #fff;
+		background: linear-gradient(transparent, rgba(28,25,23,0.74));
+	}
+	.stack .label .name { font-family: var(--display); font-weight: 600; font-size: 14.5px; line-height: 1.25; display: block; }
+	.stack .label .meta { font-size: 11px; opacity: 0.85; }
+	.stack.open .ply.p1, .stack.open .ply.p2 { display: none; }
+	.stack.open .ply.p0 { outline: 2px solid var(--accent); outline-offset: -1px; }
+	.stack.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
+	.stack.ghost {
+		border: 2px dashed var(--line); border-radius: 6px; display: flex;
+		align-items: center; justify-content: center; flex-direction: column; gap: 4px;
+		color: var(--muted); font-size: 13px;
+	}
+	.stack.ghost .plus { font-size: 22px; line-height: 1; }
 	.cell { cursor: pointer; }
 	.cell img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #fff; display: block; }
 	.cell .n { display: flex; gap: 5px; align-items: baseline; font-size: 12px; padding-top: 2px; }
@@ -99,7 +110,7 @@
 'use strict';
 
 const state = { view: 'grid', notebooks: [], pages: [], inbox: [], proposals: [] };
-const collapsed = new Set(JSON.parse(localStorage.getItem('collapsed') || '[]'));
+const expanded = new Set(JSON.parse(localStorage.getItem('expanded') || '[]'));
 let lastSig = '';
 
 // ---------- api ----------
@@ -158,30 +169,31 @@ function snapToolbar() {
 		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
 }
 function renderGrid() {
-	const secs = state.notebooks.map(nb => {
+	const tiles = state.notebooks.map(nb => {
 		const pages = state.pages.filter(p => p.notebookId === nb.id);
 		const maxAt = Math.max(0, ...pages.map(p => p.snaps[0].at));
-		const open = !collapsed.has(nb.id);
-		const head = `<div class="sec ${open ? '' : 'closed'}" onclick="ui.toggle(${nb.id})"
+		const open = expanded.has(nb.id);
+		const plies = [...pages].sort((a, b) => b.snaps[0].at - a.snaps[0].at).slice(0, 3)
+			.map((p, i) => `<img class="ply p${i}" src="${img(p.snaps[0].file)}" loading="lazy">`)
+			.reverse().join('') || '<div class="ply p0"></div>';
+		const stack = `<div class="stack ${open ? 'open' : ''}" onclick="ui.toggle(${nb.id})"
 			ondragover="event.preventDefault(); this.classList.add('over')"
 			ondragleave="this.classList.remove('over')"
 			ondrop="event.preventDefault(); this.classList.remove('over'); ui.dropTo(event, ${nb.id})">
-			<span class="tri">▾</span><span class="name">${esc(nb.name)}</span>
-			<span class="meta">${pages.length}${maxAt ? ` · ${fmtAgo(maxAt)}` : ''}</span>
+			${plies}
+			<div class="label"><span class="name">${esc(nb.name)}</span>
+				<span class="meta">${pages.length}${maxAt ? ` · ${fmtAgo(maxAt)}` : ''}</span></div>
 		</div>`;
 		const cells = open ? pages.map(p => `<div class="cell" onclick="ui.openPage(${p.id})">
 			<img src="${img(p.snaps[0].file)}" loading="lazy">
 			<div class="n">${p.snaps[0].at === maxAt ? '<span class="dot"></span>' : ''}${esc(p.identifier)}
 				<span class="ago">${fmtAgo(p.snaps[0].at)}</span></div>
 		</div>`).join('') : '';
-		return head + cells;
+		return stack + cells;
 	}).join('');
 	return `<div class="toolbar">${snapToolbar()}</div>
-		<div class="grid">${secs}
-			<div class="sec addrow">
-				<input type="text" id="nbname" placeholder="new notebook">
-				<button class="quiet" id="nbadd" onclick="ui.addNotebook()">add</button>
-			</div>
+		<div class="grid">${tiles}
+			<div class="stack ghost" onclick="ui.addNotebook()"><span class="plus">＋</span>new notebook</div>
 		</div>
 		${dropZone()}`;
 }
@@ -252,16 +264,16 @@ const ui = {
 	dropTo: (e, notebookId) => importFiles(e.dataTransfer.files, notebookId),
 	back: () => { state.proposals = []; state.view = 'grid'; render(); },
 	toggle: id => {
-		collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
-		localStorage.setItem('collapsed', JSON.stringify([...collapsed]));
+		expanded.has(id) ? expanded.delete(id) : expanded.add(id);
+		localStorage.setItem('expanded', JSON.stringify([...expanded]));
 		render();
 	},
 	openPage: id => renderPageOverlay(id),
 	closeOverlay: () => { $('#overlay').hidden = true; },
 	addNotebook: async () => {
-		const name = $('#nbname').value.trim();
-		if (!name) return;
-		await post('/api/notebooks', { name });
+		const name = prompt('notebook name');
+		if (!name?.trim()) return;
+		await post('/api/notebooks', { name: name.trim() });
 		await loadState(true);
 	},
 	openReview: () => {
