@@ -154,9 +154,9 @@ function render() {
 function snapToolbar() {
 	const mode = localStorage.getItem('captureMode') || 'single';
 	const unsure = state.inbox.filter(x => x.status === 'unsure').length;
-	return `<select onchange="ui.setMode(this.value)">
-			<option value="single" ${mode === 'single' ? 'selected' : ''}>single pages</option>
-			<option value="spread" ${mode === 'spread' ? 'selected' : ''}>two-up spreads</option>
+	return `<select onchange="ui.setMode(this.value)" title="only used for photos that match nothing — known pages are detected automatically, mix freely">
+			<option value="single" ${mode === 'single' ? 'selected' : ''}>new photos: singles</option>
+			<option value="spread" ${mode === 'spread' ? 'selected' : ''}>new photos: spreads</option>
 		</select>
 		<button onclick="ui.pick()">📷 Snap photos</button>
 		${unsure ? `<button class="quiet" onclick="ui.openReview()">needs sorting: ${unsure}</button>` : ''}`;
@@ -209,8 +209,8 @@ function renderReview() {
 			return pg ? `${esc(pageLabel(pg))} ×${c.inliers}/${c.good}` : '';
 		}).filter(Boolean).join(' · ') || 'no candidates';
 		const action = p.partLabel
-			? (i === 0 || state.proposals[i - 1].inboxId !== p.inboxId ? `<a onclick="ui.setSplit(${p.inboxId}, 'single')">merge halves</a>` : '')
-			: `<a onclick="ui.setSplit(${p.inboxId}, 'spread')">split spread</a>`;
+			? (i === 0 || state.proposals[i - 1].inboxId !== p.inboxId ? `<a onclick="ui.setSplit(${p.inboxId}, 'force-single')">merge halves</a>` : '')
+			: `<a onclick="ui.setSplit(${p.inboxId}, 'force-spread')">split spread</a>`;
 		return `<div class="match">
 			<img src="${img(p.file)}">
 			<div class="what">
@@ -230,7 +230,7 @@ function dropZone() {
 		ondragover="event.preventDefault(); this.classList.add('over')"
 		ondragleave="this.classList.remove('over')"
 		ondrop="event.preventDefault(); this.classList.remove('over'); ui.drop(event)">
-		drop page photos here (or click) — matched anywhere, across all notebooks
+		drop page photos here (or click) — singles and spreads can mix; matched anywhere, across all notebooks
 	</div>`;
 }
 function renderPageOverlay(pageId) {

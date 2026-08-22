@@ -1,7 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx", "playwright"]
+# dependencies = ["httpx", "playwright", "pillow"]
 # ///
+import io
 import os
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import time
 from pathlib import Path
 
 import httpx
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).parent.parent
@@ -79,12 +81,12 @@ try:
 		f'snaps={snaps_of(s, ["p.1", "p.4", "p.6"])} pages={len(s["pages"])} inbox={len(s["inbox"])}',
 	)
 
-	upload(['IMG_6923'], 'spread', folder='/tmp/lsn_warped')
+	upload(['IMG_6923'], 'single', folder='/tmp/lsn_warped')
 	s = drain()
 	check(
-		'warped spread updates both halves',
+		'warped spread uploaded as single still updates both halves',
 		snaps_of(s, ['p.7', 'p.8']) == [2, 2] and len(s['pages']) == 8,
-		f'snaps={snaps_of(s, ["p.7", "p.8"])}',
+		f'snaps={snaps_of(s, ["p.7", "p.8"])} pages={len(s["pages"])}',
 	)
 
 	r = httpx.patch(f'{BASE}/api/pages/1', json={'identifier': 'languages'}).json()
@@ -99,6 +101,37 @@ try:
 	check(
 		'restore old snap',
 		len(page1['snaps']) == 3 and page1['snaps'][0]['file'] == page1['snaps'][-1]['file'],
+	)
+
+	a = Image.open('/tmp/lsn_warped/IMG_6924.jpeg')
+	b = Image.open('/tmp/lsn_warped/IMG_6947.jpeg')
+	w = min(a.width, b.width)
+	a = a.resize((w, a.height * w // a.width))
+	b = b.resize((w, b.height * w // b.width))
+	stack = Image.new('RGB', (w, a.height + b.height))
+	stack.paste(a, (0, 0))
+	stack.paste(b, (0, a.height))
+	buf = io.BytesIO()
+	stack.save(buf, 'JPEG')
+	httpx.post(
+		f'{BASE}/api/snaps',
+		files=[('files', ('stacked.jpeg', buf.getvalue(), 'image/jpeg'))],
+		data={'mode': 'single'},
+		timeout=60,
+	).raise_for_status()
+	s = drain()
+	check(
+		'mixed: two known singles stacked as spread, uploaded as single, update both',
+		snaps_of(s, ['languages', 'p.4']) == [4, 3] and len(s['pages']) == 8,
+		f'snaps={snaps_of(s, ["languages", "p.4"])} pages={len(s["pages"])}',
+	)
+
+	upload(['IMG_6947'], 'spread', folder='/tmp/lsn_warped')
+	s = drain()
+	check(
+		'mixed: known single uploaded as spread stays one page',
+		snaps_of(s, ['p.4']) == [4] and len(s['pages']) == 8,
+		f'snaps={snaps_of(s, ["p.4"])} pages={len(s["pages"])}',
 	)
 
 	with sync_playwright() as pw:

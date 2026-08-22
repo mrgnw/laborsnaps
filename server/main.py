@@ -37,6 +37,8 @@ MATCH = {
 	'confident': 60,
 	'unsure': 25,
 	'hull': 120 * 120,
+	'span_single': 0.65,
+	'span_beyond': 1.3,
 }
 
 
@@ -85,10 +87,11 @@ def features(gray):
 def page_features(page_id, file):
 	cached = feat_cache.get(page_id)
 	if cached and cached[0] == file:
-		return cached[1], cached[2]
-	kp, des = features(gray_of(file))
-	feat_cache[page_id] = (file, kp, des)
-	return kp, des
+		return cached[1], cached[2], cached[3]
+	gray = gray_of(file)
+	kp, des = features(gray)
+	feat_cache[page_id] = (file, kp, des, gray.shape)
+	return kp, des, gray.shape
 
 
 def sane_homography(H, src_in, dst_in):
@@ -106,31 +109,50 @@ def sane_homography(H, src_in, dst_in):
 def compare(fa, fb):
 	(kpa, desa), (kpb, desb) = fa, fb
 	if desa is None or desb is None or len(desa) < 2 or len(desb) < 2:
-		return 0, 0
+		return 0, 0, None
 	good = [m for m, n in bf.knnMatch(desa, desb, k=2) if m.distance < MATCH['ratio'] * n.distance]
 	if len(good) < MATCH['min_good']:
-		return 0, len(good)
+		return 0, len(good), None
 	src = np.float32([kpa[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
 	dst = np.float32([kpb[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
 	H, mask = cv2.findHomography(src, dst, cv2.RANSAC, MATCH['ransac'])
 	if mask is None:
-		return 0, len(good)
+		return 0, len(good), None
 	inl = mask.ravel().astype(bool)
 	if not sane_homography(H, src[inl].reshape(-1, 2), dst[inl].reshape(-1, 2)):
-		return 0, len(good)
-	return int(inl.sum()), len(good)
+		return 0, len(good), None
+	return int(inl.sum()), len(good), H
 
 
-def analyze(file, notebook_id):
-	fq = features(gray_of(file))
+def project_span(H, stored_shape, query_shape, axis):
+	# where the matched page's full extent lands in the query photo, along its long
+	# axis, in query-lengths — ~[0,1] means the page fills the photo (single),
+	# ~half means the photo holds two pages (spread), >1 means the photo shows
+	# only part of the page (a half-crop of a single)
+	sh, sw = stored_shape
+	corners = np.float32([[0, 0], [sw, 0], [sw, sh], [0, sh]]).reshape(-1, 1, 2)
+	try:
+		pts = cv2.perspectiveTransform(corners, np.linalg.inv(H)).reshape(-1, 2)
+	except np.linalg.LinAlgError:
+		return None
+	vals = pts[:, 1] if axis == 0 else pts[:, 0]
+	return [float(vals.min()) / query_shape[axis], float(vals.max()) / query_shape[axis]]
+
+
+def analyze(gray, notebook_id):
+	fq = features(gray)
+	axis = 0 if gray.shape[0] >= gray.shape[1] else 1
 	with db() as c:
 		rows = c.execute("""SELECT p.id, s.file FROM pages p JOIN snaps s ON s.page_id = p.id
 			WHERE s.at = (SELECT MAX(at) FROM snaps WHERE page_id = p.id)""").fetchall()
-	cands = []
+	cands, geom = [], {}
 	for r in rows:
-		inliers, good = compare(fq, page_features(r['id'], r['file']))
+		kp, des, shape = page_features(r['id'], r['file'])
+		inliers, good, H = compare(fq, (kp, des))
 		if good:
 			cands.append({'pageId': r['id'], 'inliers': inliers, 'good': good})
+			if H is not None:
+				geom[r['id']] = (H, shape)
 	cands.sort(key=lambda x: (-x['inliers'], -x['good']))
 	best, second = (cands + [None, None])[0], (cands + [None, None])[1]
 	margin = lambda k: best and (not second or best['inliers'] >= k * second['inliers'])
@@ -140,7 +162,10 @@ def analyze(file, notebook_id):
 		d = {'mode': 'update', 'pageId': best['pageId'], 'flag': 'warn'}
 	else:
 		d = {'mode': 'new', 'notebookId': notebook_id, 'flag': 'new'}
-	return {**d, 'candidates': cands[:3]}
+	span = None
+	if d['mode'] == 'update' and best['pageId'] in geom:
+		span = project_span(*geom[best['pageId']], gray.shape, axis)
+	return {**d, 'candidates': cands[:3], 'span': span}
 
 
 # ---------- ingest / apply ----------
@@ -200,13 +225,51 @@ def apply_prop(p):
 wake = threading.Event()
 
 
+def halves_of(gray):
+	h, w = gray.shape
+	return (gray[: h // 2], gray[h // 2 :]) if h >= w else (gray[:, : w // 2], gray[:, w // 2 :])
+
+
+def layout(wa, aa, ab, fallback):
+	if wa['mode'] == 'update' and wa['span']:
+		lo, hi = max(wa['span'][0], 0.0), min(wa['span'][1], 1.0)
+		return 'single' if hi - lo >= MATCH['span_single'] else 'spread'
+	am, bm = aa['mode'] == 'update', ab['mode'] == 'update'
+	if am and bm:
+		return 'spread' if aa['pageId'] != ab['pageId'] else 'single'
+	if am or bm:
+		h = aa if am else ab
+		if h['span'] and h['span'][1] - h['span'][0] >= MATCH['span_beyond']:
+			return 'single'
+		return 'spread'
+	return fallback
+
+
+def interpret(row):
+	nb, mode = row['notebook_id'], row['mode']
+	if mode == 'force-single':
+		return [{'file': row['file'], 'name': row['name'], **analyze(gray_of(row['file']), nb)}]
+	if mode == 'force-spread':
+		return [{**u, **analyze(gray_of(u['file']), nb)} for u in split_file(row['file'], row['name'])]
+	# single/spread are only fallbacks for unmatched photos — layout is inferred
+	# per photo, so sessions can freely mix singles and spreads
+	gray = gray_of(row['file'])
+	wa = analyze(gray, nb)
+	ga, gb = halves_of(gray)
+	aa, ab = analyze(ga, nb), analyze(gb, nb)
+	if layout(wa, aa, ab, mode) != 'spread':
+		one = wa if wa['mode'] == 'update' else next((h for h in (aa, ab) if h['mode'] == 'update'), wa)
+		return [{'file': row['file'], 'name': row['name'], **one}]
+	units = split_file(row['file'], row['name'])
+	props = [{**units[0], **aa}, {**units[1], **ab}]
+	if wa['mode'] == 'update' and wa['span'] and all(h['mode'] != 'update' for h in (aa, ab)):
+		i = 0 if (wa['span'][0] + wa['span'][1]) / 2 < 0.5 else 1
+		props[i] = {**units[i], **wa}
+	return props
+
+
 def process_item(row):
-	units = (
-		split_file(row['file'], row['name'])
-		if row['mode'] == 'spread'
-		else [{'file': row['file'], 'name': row['name']}]
-	)
-	props = [{**u, **analyze(u['file'], row['notebook_id'])} for u in units]
+	props = interpret(row)
 	with db() as c:
 		if any(p['flag'] == 'warn' for p in props):
 			c.execute(
