@@ -4,5 +4,6 @@ namespace = "laborsnaps"
 [daemons.poc]
 run = "exec uv run server/main.py"
 retry = true
+boot_start = true
 port = 8642
 ready_port = 8642
