@@ -23,4 +23,6 @@ If the test fails because of symbiote-native, use the PWA for now.
 
 - A native app to build and sign, in `app/`. The FastAPI server and its upload API stay.
 - The PoC web UI does not carry over to the app.
+- The scaffold did not build and launch with Xcode 27. It needed `esm-env` as a direct dependency, the bundle id set by hand, a scene delegate and the Expo app delegate.
+- In the simulator, a background upload finished after the app was terminated mid-transfer and a foreground upload did not (`analysis/e2e_app.py`). The iPhone test is still open.
 - Swiping the app away in the app switcher cancels background uploads on iOS.
